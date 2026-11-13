@@ -26,10 +26,24 @@ const menu = [
 ];
 
 const initialMessage = {
+  id: "initial-message",
   sender: "bot",
   text: "Hello! Welcome to ShopStack. 👋 I'm ShopAssist, your personal shopping assistant. How can I help you today?",
   options: menu.map(item => item.label)
 };
+
+
+function getStockMessage(product) {
+  if (!product.hasStockInfo) return "Stock information unavailable";
+  if (product.stock > 0) return `In Stock · ${product.stock} units available`;
+  return "Out of Stock";
+}
+
+function getInputPlaceholder(currentStep) {
+  if (currentStep === "login-email") return "Enter your email...";
+  if (currentStep === "login-password") return "Enter your password...";
+  return "Type your message...";
+}
 
 function Chatbot() {
   const [open, setOpen] = useState(false);
@@ -45,8 +59,6 @@ function Chatbot() {
   const [customerAction, setCustomerAction] = useState("track");
   const [selectedOrder, setSelectedOrder] = useState(null);
 
-  const [supportName, setSupportName] = useState("");
-  const [supportEmail, setSupportEmail] = useState("");
   const [supportCategory, setSupportCategory] = useState("");
 
   const bottomRef = useRef(null);
@@ -56,11 +68,11 @@ function Chatbot() {
   }, [messages, loading]);
 
   const addBot = (text, options = []) => {
-    setMessages(prev => [...prev, { sender: "bot", text, options }]);
+    setMessages(prev => [...prev, { id: `bot-${Date.now()}-${prev.length}`, sender: "bot", text, options }]);
   };
 
   const addUser = text => {
-    setMessages(prev => [...prev, { sender: "user", text }]);
+    setMessages(prev => [...prev, { id: `user-${Date.now()}-${prev.length}`, sender: "user", text }]);
   };
 
   const selectOption = option => {
@@ -413,13 +425,13 @@ function Chatbot() {
       option === "Order History" ||
       option === "Cancel Order"
     ) {
-      setCustomerAction(
-        option === "Track My Order"
-          ? "track"
-          : option === "Order History"
-            ? "history"
-            : "cancel"
-      );
+      let nextCustomerAction = "cancel";
+      if (option === "Track My Order") {
+        nextCustomerAction = "track";
+      } else if (option === "Order History") {
+        nextCustomerAction = "history";
+      }
+      setCustomerAction(nextCustomerAction);
 
       setSelectedOrder(null);
     }
@@ -450,7 +462,6 @@ function Chatbot() {
     try {
       // CONTACT SUPPORT: CUSTOMER NAME
       if (currentStep === "contact-name") {
-        setSupportName(value);
         setStep("contact-email");
 
         addBot(
@@ -461,7 +472,7 @@ function Chatbot() {
       // CONTACT SUPPORT: CUSTOMER EMAIL
       else if (currentStep === "contact-email") {
         const emailIsValid =
-          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+          /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$/.test(value);
 
         if (!emailIsValid) {
           setStep("contact-email");
@@ -470,7 +481,6 @@ function Chatbot() {
             "That email address doesn't look valid. Please enter a valid email address."
           );
         } else {
-          setSupportEmail(value);
           setStep("contact-category");
 
           addBot(
@@ -732,6 +742,7 @@ function Chatbot() {
           setMessages(prev => [
             ...prev,
             {
+              id: `products-${Date.now()}-${prev.length}`,
               sender: "bot",
 
               text:
@@ -815,8 +826,6 @@ function Chatbot() {
     setCustomerAction("track");
     setSelectedOrder(null);
 
-    setSupportName("");
-    setSupportEmail("");
     setSupportCategory("");
   };
 
@@ -864,7 +873,7 @@ function Chatbot() {
 
             {messages.map((msg, index) => (
               <div
-                key={index}
+                key={msg.id}
                 className={`message-row ${msg.sender}`}
               >
                 {msg.sender === "bot" && (
@@ -909,11 +918,7 @@ function Chatbot() {
                                 : "out-of-stock"
                             }`}
                           >
-                            {product.hasStockInfo
-                              ? product.stock > 0
-                                ? `In Stock · ${product.stock} units available`
-                                : "Out of Stock"
-                              : "Stock information unavailable"}
+                            {getStockMessage(product)}
                           </div>
 
                           {/* PRODUCT DETAILS */}
@@ -942,10 +947,10 @@ function Chatbot() {
                                   </strong>
 
                                   {product.variants.map(
-                                    (variant, variantIndex) => (
+                                    variant => (
                                       <div
                                         className="product-variant-row"
-                                        key={`${variant.sku}-${variantIndex}`}
+                                        key={`${variant.sku}-${variant.name}`}
                                       >
                                         <span>
                                           {variant.name} · SKU:{" "}
@@ -980,14 +985,14 @@ function Chatbot() {
                           : "quick-options"
                       }
                     >
-                      {msg.options.map((option, i) => {
+                      {msg.options.map(option => {
                         const item = menu.find(
                           m => m.label === option
                         );
 
                         return (
                           <button
-                            key={i}
+                            key={option}
                             className="option-btn"
                             disabled={loading}
                             onClick={() => selectOption(option)}
@@ -1062,7 +1067,7 @@ function Chatbot() {
             <form
               onSubmit={e => {
                 e.preventDefault();
-                sendMessage();
+                void sendMessage();
               }}
             >
               <input
@@ -1073,13 +1078,7 @@ function Chatbot() {
                 }
                 value={input}
                 onChange={e => setInput(e.target.value)}
-                placeholder={
-                  step === "login-email"
-                    ? "Enter your email..."
-                    : step === "login-password"
-                      ? "Enter your password..."
-                      : "Type your message..."
-                }
+                placeholder={getInputPlaceholder(step)}
                 autoComplete={
                   step === "login-password"
                     ? "current-password"

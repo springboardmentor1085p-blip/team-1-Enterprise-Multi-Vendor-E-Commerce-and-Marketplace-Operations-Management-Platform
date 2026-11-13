@@ -109,10 +109,15 @@
   place-items: center;
 }
 
-.message-content { max-width: 88%; }
+.message-content {
+  max-width: 88%;
+  min-width: 0;
+  width: min(88%, 340px);
+}
 
 .message-bubble {
   padding: 12px 14px;
+  white-space: pre-wrap;
   background: white;
   color: #293449;
   font-size: 13px;
@@ -149,7 +154,7 @@
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  transition: .2s;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 
 .option-btn svg { color: #155eef; flex-shrink: 0; }
@@ -320,14 +325,7 @@
   white-space: nowrap;
 }
 
-.message-content {
-  min-width: 0;
-  width: min(88%, 340px);
-}
 
-.message-bubble {
-  white-space: pre-wrap;
-}
 
 @media (max-width: 480px) {
   .product-result-card {
