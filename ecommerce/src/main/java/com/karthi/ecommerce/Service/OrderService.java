@@ -185,6 +185,56 @@ public class OrderService {
         return mapToDto(order);
     }
 
+
+    /**
+     * Allows an authenticated customer to cancel their own eligible order.
+     * Orders can be cancelled only while PENDING, CONFIRMED, or PROCESSING.
+     */
+    @Transactional
+    public OrderResponseDto cancelCustomerOrder(Long orderId, Long userId) {
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+
+        if (order.getUser() == null || !order.getUser().getUserId().equals(userId)) {
+            throw new IllegalArgumentException("You are not authorized to cancel this order");
+        }
+
+        OrderStatus currentStatus = order.getStatus();
+        if (currentStatus != OrderStatus.PENDING
+                && currentStatus != OrderStatus.CONFIRMED
+                && currentStatus != OrderStatus.PROCESSING) {
+            throw new IllegalStateException(
+                    "This order cannot be cancelled because its current status is " + currentStatus
+            );
+        }
+
+        User customer = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
+
+        List<OrderItem> items = orderItemRepository.findByOrder_OrderId(orderId);
+        for (OrderItem item : items) {
+            inventoryService.releaseStock(
+                    item.getVariant().getVariantId(),
+                    item.getQuantity(),
+                    orderId,
+                    customer
+            );
+        }
+
+        order.setStatus(OrderStatus.CANCELLED);
+        Order updatedOrder = orderRepository.save(order);
+
+        OrderStatusHistory history = new OrderStatusHistory();
+        history.setOrder(updatedOrder);
+        history.setChangedByUser(customer);
+        history.setOldStatus(currentStatus);
+        history.setNewStatus(OrderStatus.CANCELLED);
+        history.setComments("Order cancelled by customer");
+        statusHistoryRepository.save(history);
+
+        return mapToDto(updatedOrder);
+    }
+
     @Transactional
     public OrderResponseDto updateOrderStatus(Long orderId, Long changedByUserId, OrderStatusUpdateDto dto) {
         Order order = orderRepository.findById(orderId)

@@ -69,6 +69,24 @@ public class OrderController {
         return ResponseEntity.ok(orderService.getOrderByOrderNumber(orderNumber));
     }
 
+
+    /**
+     * Allows an authenticated customer to cancel their own eligible order.
+     */
+    @PreAuthorize("isAuthenticated()")
+    @PutMapping("/{id}/cancel")
+    public ResponseEntity<OrderResponseDto> cancelOrder(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PathVariable Long id) {
+
+        User user = userRepository.findByEmail(userDetails.getUsername())
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        return ResponseEntity.ok(
+                orderService.cancelCustomerOrder(id, user.getUserId())
+        );
+    }
+
     @PreAuthorize("hasAnyRole('ADMIN', 'VENDOR', 'WAREHOUSE_STAFF')")
     @PutMapping("/{id}/status")
     public ResponseEntity<OrderResponseDto> updateStatus(
