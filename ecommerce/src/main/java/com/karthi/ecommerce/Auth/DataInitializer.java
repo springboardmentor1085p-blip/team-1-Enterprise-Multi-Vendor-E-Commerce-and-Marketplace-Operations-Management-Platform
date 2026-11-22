@@ -7,8 +7,12 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
+import com.karthi.ecommerce.Model.Brand;
+import com.karthi.ecommerce.Model.Category;
 import com.karthi.ecommerce.Model.Role;
 import com.karthi.ecommerce.Model.User;
+import com.karthi.ecommerce.Repository.BrandRepository;
+import com.karthi.ecommerce.Repository.CategoryRepository;
 import com.karthi.ecommerce.Repository.RoleRepository;
 import com.karthi.ecommerce.Repository.UserRepository;
 
@@ -18,13 +22,19 @@ public class DataInitializer implements CommandLineRunner {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CategoryRepository categoryRepository;
+    private final BrandRepository brandRepository;
 
     public DataInitializer(UserRepository userRepository,
                            RoleRepository roleRepository,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder,
+                           CategoryRepository categoryRepository,
+                           BrandRepository brandRepository) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.categoryRepository = categoryRepository;
+        this.brandRepository = brandRepository;
     }
 
     @Override
@@ -55,6 +65,47 @@ public class DataInitializer implements CommandLineRunner {
 
             userRepository.save(admin);
             System.out.println(">>> [DataInitializer] Seeded default admin account: " + adminEmail + " (password: Admin@123)");
+        }
+
+        // 3. Seed baseline categories for catalog demonstration if none exist
+        if (categoryRepository.count() == 0) {
+            Category electronics = new Category();
+            electronics.setName("Electronics");
+            electronics.setSlug("electronics");
+            Category savedElectronics = categoryRepository.save(electronics);
+
+            Category audio = new Category();
+            audio.setName("Audio & Headphones");
+            audio.setSlug("audio-headphones");
+            audio.setParentCategory(savedElectronics);
+            categoryRepository.save(audio);
+
+            Category laptops = new Category();
+            laptops.setName("Laptops & Computers");
+            laptops.setSlug("laptops-computers");
+            laptops.setParentCategory(savedElectronics);
+            categoryRepository.save(laptops);
+
+            Category fashion = new Category();
+            fashion.setName("Fashion");
+            fashion.setSlug("fashion");
+            categoryRepository.save(fashion);
+
+            Category home = new Category();
+            home.setName("Home & Kitchen");
+            home.setSlug("home-kitchen");
+            categoryRepository.save(home);
+            System.out.println(">>> [DataInitializer] Seeded baseline product categories");
+        }
+
+        // 4. Seed baseline brands if none exist
+        if (brandRepository.count() == 0) {
+            brandRepository.save(new Brand(null, "Sony"));
+            brandRepository.save(new Brand(null, "Apple"));
+            brandRepository.save(new Brand(null, "Samsung"));
+            brandRepository.save(new Brand(null, "Nike"));
+            brandRepository.save(new Brand(null, "Logitech"));
+            System.out.println(">>> [DataInitializer] Seeded baseline brands");
         }
     }
 }
