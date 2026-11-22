@@ -302,12 +302,14 @@ public class ProductService {
         return mapToDto(savedProduct);
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponseDto> getPendingProducts() {
         return productRepository.findByStatus(ProductStatus.PENDING_APPROVAL).stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponseDto> getAdminProducts(ProductStatus status) {
         List<Product> products = (status != null)
                 ? productRepository.findByStatus(status)
@@ -319,6 +321,7 @@ public class ProductService {
 
     // ─── Milestone 2 Task 2.3: Pagination & Multi-Field Filtering ────────────────
 
+    @Transactional(readOnly = true)
     public PageResponse<ProductResponseDto> getProductsWithFilters(
             Long categoryId,
             Long brandId,
@@ -375,30 +378,35 @@ public class ProductService {
 
     // ─── Query Endpoints ─────────────────────────────────────────────────────────
 
+    @Transactional(readOnly = true)
     public ProductResponseDto getProductById(Long productId) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new IllegalArgumentException("Product not found: " + productId));
         return mapToDto(product);
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponseDto> getAllProducts() {
         return productRepository.findByStatus(ProductStatus.APPROVED).stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponseDto> getProductsByCategory(Long categoryId) {
         return productRepository.findByCategory_CategoryId(categoryId).stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponseDto> searchProducts(String keyword) {
         return productRepository.searchProducts(keyword).stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<ProductResponseDto> getVendorProducts(Long vendorUserId) {
         Vendor vendor = vendorRepository.findByUserUserId(vendorUserId)
                 .orElseThrow(() -> new IllegalArgumentException("Vendor profile not found"));
