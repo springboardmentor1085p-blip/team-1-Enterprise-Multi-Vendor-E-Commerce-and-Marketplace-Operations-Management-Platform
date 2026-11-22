@@ -515,4 +515,25 @@ public class ProductServiceTest {
         assertEquals(0, response.getPageNumber());
         assertEquals(1, response.getTotalElements());
     }
+
+    @Test
+    @DisplayName("Pagination & Filtering: should query with Specification when category filter is provided")
+    void testGetProductsWithFilters_WithCategoryFilter() {
+        org.springframework.data.domain.Page<Product> page = new org.springframework.data.domain.PageImpl<>(
+                List.of(sampleProduct), org.springframework.data.domain.PageRequest.of(0, 10), 1
+        );
+
+        when(productRepository.findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(page);
+        when(variantRepository.findByProduct_ProductId(100L)).thenReturn(Collections.emptyList());
+        when(imageRepository.findByProduct_ProductIdOrderBySortOrderAsc(100L)).thenReturn(Collections.emptyList());
+
+        PageResponse<ProductResponseDto> response = productService.getProductsWithFilters(
+                1L, null, null, null, null, false, org.springframework.data.domain.PageRequest.of(0, 10)
+        );
+
+        assertNotNull(response);
+        assertEquals(1, response.getContent().size());
+        verify(productRepository).findAll(any(org.springframework.data.jpa.domain.Specification.class), any(org.springframework.data.domain.Pageable.class));
+    }
 }

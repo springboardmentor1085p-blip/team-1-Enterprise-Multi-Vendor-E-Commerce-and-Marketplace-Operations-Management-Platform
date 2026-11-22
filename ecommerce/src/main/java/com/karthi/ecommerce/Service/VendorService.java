@@ -135,6 +135,9 @@ public class VendorService {
 
     @Transactional
     public VendorResponseDto updateCommissionRate(Long vendorId, BigDecimal commissionRate) {
+        if (commissionRate == null || commissionRate.compareTo(BigDecimal.ZERO) < 0 || commissionRate.compareTo(new BigDecimal("100.00")) > 0) {
+            throw new IllegalArgumentException("Commission rate must be between 0.00 and 100.00");
+        }
         Vendor vendor = getVendorEntityById(vendorId);
         vendor.setCommissionRate(commissionRate);
         return toDto(vendorRepository.save(vendor));

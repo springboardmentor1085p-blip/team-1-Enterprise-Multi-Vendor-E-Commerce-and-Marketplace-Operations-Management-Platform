@@ -8,9 +8,14 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
 
 import com.karthi.ecommerce.Enum.MovementType;
 import com.karthi.ecommerce.Enum.ProductStatus;
@@ -328,12 +333,40 @@ public class ProductService {
                 || (inStockOnly != null && inStockOnly);
 
         Page<Product> page;
-        if (hasFilter) {
-            String cleanKeyword = (keyword != null && !keyword.isBlank()) ? keyword.trim() : null;
-            boolean stockFilter = (inStockOnly != null && inStockOnly);
-            page = productRepository.findWithFilters(categoryId, brandId, minPrice, maxPrice, cleanKeyword, stockFilter, pageable);
-        } else {
+        if (!hasFilter) {
             page = productRepository.findByStatus(ProductStatus.APPROVED, pageable);
+        } else {
+            Specification<Product> spec = (root, query, cb) -> {
+                List<Predicate> predicates = new ArrayList<>();
+                predicates.add(cb.equal(root.get("status"), ProductStatus.APPROVED));
+
+                if (categoryId != null) {
+                    predicates.add(cb.equal(root.get("category").get("categoryId"), categoryId));
+                }
+                if (brandId != null) {
+                    predicates.add(cb.equal(root.get("brand").get("brandId"), brandId));
+                }
+                if (keyword != null && !keyword.isBlank()) {
+                    String pattern = "%" + keyword.trim().toLowerCase() + "%";
+                    Predicate nameLike = cb.like(cb.lower(root.get("name")), pattern);
+                    Predicate descLike = cb.like(cb.lower(root.get("description")), pattern);
+                    predicates.add(cb.or(nameLike, descLike));
+                }
+                if (minPrice != null || maxPrice != null) {
+                    Join<Product, ProductVariant> variantJoin = root.join("variants", JoinType.LEFT);
+                    if (query != null) {
+                        query.distinct(true);
+                    }
+                    if (minPrice != null) {
+                        predicates.add(cb.greaterThanOrEqualTo(variantJoin.get("price"), minPrice));
+                    }
+                    if (maxPrice != null) {
+                        predicates.add(cb.lessThanOrEqualTo(variantJoin.get("price"), maxPrice));
+                    }
+                }
+                return cb.and(predicates.toArray(new Predicate[0]));
+            };
+            page = productRepository.findAll(spec, pageable);
         }
 
         Page<ProductResponseDto> dtoPage = page.map(this::mapToDto);
