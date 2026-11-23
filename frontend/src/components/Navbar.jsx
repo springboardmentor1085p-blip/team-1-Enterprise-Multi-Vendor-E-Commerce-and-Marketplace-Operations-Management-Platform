@@ -28,14 +28,11 @@ import {
   Headphones
 } from "lucide-react";
 
-import { signOut } from "firebase/auth";
-import { auth } from "../lib/firebase";
-
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useCompare } from "../context/CompareContext";
 export default function Navbar() {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, logoutProfile } = useAuth();
   const { itemCount } = useCart();
 
   const navigate = useNavigate();
@@ -115,17 +112,11 @@ const { compareCount } = useCompare();
   }
 
   // LOGOUT
-  async function handleLogout() {
-    try {
-      setShowProfile(false);
-      setShowMobileMenu(false);
-
-      await signOut(auth);
-
-      navigate("/login", { replace: true });
-    } catch (error) {
-      console.error("Logout failed:", error);
-    }
+  function handleLogout() {
+    setShowProfile(false);
+    setShowMobileMenu(false);
+    logoutProfile();
+    navigate("/login", { replace: true });
   }
 
   if (loading || !user || !profile) return null;

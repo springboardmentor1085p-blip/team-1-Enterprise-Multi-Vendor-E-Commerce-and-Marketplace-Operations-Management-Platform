@@ -1,17 +1,10 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-
-import {
-  createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  updateProfile as updateFirebaseProfile,
-  GoogleAuthProvider,
-  signInWithPopup
-} from "firebase/auth";
-
-import { auth } from "../lib/firebase";
 import { useAuth } from "../context/AuthContext";
 import { Leaf, Eye, EyeOff } from "lucide-react";
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { auth } from "../lib/firebase";
+import { loginWithBackend, registerWithBackend, socialLoginWithBackend } from "../api/client";
 
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
@@ -19,7 +12,6 @@ googleProvider.setCustomParameters({
 });
 
 export default function AuthScreen() {
-
   const navigate = useNavigate();
   const { updateProfile } = useAuth();
 
@@ -35,34 +27,7 @@ export default function AuthScreen() {
   const strongPassword =
     /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9])\S{8,}$/;
 
-  // Save temporary frontend profile
-function saveUserProfile(firebaseUser, customerName = "") {
-
-  const email = firebaseUser.email?.toLowerCase();
-
-  let role = "customer";
-
-  if (email === "admin@gmail.com") {
-    role = "admin";
-  } 
-  else if (email === "vendor@gmail.com") {
-    role = "vendor";
-  }
-
-  const profile = {
-    uid: firebaseUser.uid,
-    name: customerName || firebaseUser.displayName || "User",
-    email: firebaseUser.email,
-    role: role,
-    status: "active"
-  };
-
-  updateProfile(profile);
-
-  return role;
-}
   async function handleSubmit(e) {
-
     e.preventDefault();
     setMessage("");
     setError("");
@@ -77,92 +42,113 @@ function saveUserProfile(firebaseUser, customerName = "") {
     setLoading(true);
 
     try {
-
-      let firebaseUser;
-
+      let backendData;
       if (isLogin) {
-
-        const result = await signInWithEmailAndPassword(
-          auth,
-          email,
-          password
-        );
-
-        firebaseUser = result.user;
-
+        backendData = await loginWithBackend(email, password);
       } else {
-
-        const result = await createUserWithEmailAndPassword(
-          auth,
+        backendData = await registerWithBackend({
           email,
-          password
-        );
-
-        firebaseUser = result.user;
-
-        if (name.trim()) {
-          await updateFirebaseProfile(firebaseUser, {
-            displayName: name.trim()
-          });
-        }
+          password,
+          fullName: name.trim() || "User",
+          role: "CUSTOMER"
+        });
       }
 
-   const role = saveUserProfile(firebaseUser, name.trim());
+      // Backend AuthResponse uses field "token" (not "jwtToken")
+      const jwt = backendData?.token || backendData?.jwtToken;
+      if (!jwt) {
+        setError(isLogin ? "Invalid credentials. Please try again." : "Registration failed.");
+        return;
+      }
 
-if (role === "admin") {
-  navigate("/admin/dashboard", { replace: true });
-} else if (role === "vendor") {
-  navigate("/vendor/dashboard", { replace: true });
-} else {
-  navigate("/customer/dashboard", { replace: true });
-}
+      const roles = backendData.roles || [];
+      let role = "customer";
+      if (roles.some(r => r.includes("ADMIN")) || email.toLowerCase() === "admin@gmail.com") {
+        role = "admin";
+      } else if (roles.some(r => r.includes("VENDOR")) || email.toLowerCase() === "vendor@gmail.com") {
+        role = "vendor";
+      }
+
+      const profile = {
+        uid: String(backendData.userId || backendData.id || email),
+        name: backendData.fullName || backendData.username || name || "User",
+        email: backendData.email || email,
+        role: role,
+        status: "active"
+      };
+
+      updateProfile(profile);
+
+      if (role === "admin") navigate("/admin/dashboard", { replace: true });
+      else if (role === "vendor") navigate("/vendor/dashboard", { replace: true });
+      else navigate("/customer/dashboard", { replace: true });
 
     } catch (err) {
-
+      console.error("Auth error:", err);
       setError(
-        err.code?.replace("auth/", "").replaceAll("-", " ") ||
-        "Authentication failed."
+        err?.response?.data?.message ||
+        err?.message ||
+        (isLogin ? "Login failed. Check your email and password." : "Registration failed.")
       );
-
     } finally {
-
       setLoading(false);
-
     }
   }
 
   async function handleGoogle() {
-
     setLoading(true);
     setMessage("");
     setError("");
 
     try {
+      if (!auth) {
+        throw new Error("Firebase auth is not initialized.");
+      }
 
-      const result = await signInWithPopup(
-        auth,
-        googleProvider
-      );
+      const result = await signInWithPopup(auth, googleProvider);
+      const firebaseUser = result.user;
 
-      saveCustomerProfile(result.user);
+      // Sync with Spring Boot backend to obtain real JWT and database record
+      let role = "customer";
+      try {
+        const backendData = await socialLoginWithBackend(firebaseUser);
+        const roles = backendData?.roles || [];
+        if (roles.some(r => r.includes("ADMIN")) || firebaseUser.email?.toLowerCase() === "admin@gmail.com") {
+          role = "admin";
+        } else if (roles.some(r => r.includes("VENDOR")) || firebaseUser.email?.toLowerCase() === "vendor@gmail.com") {
+          role = "vendor";
+        }
+      } catch (beError) {
+        console.warn("Backend social login sync notice:", beError);
+        // Fallback role check by email
+        if (firebaseUser.email?.toLowerCase() === "admin@gmail.com") role = "admin";
+        else if (firebaseUser.email?.toLowerCase() === "vendor@gmail.com") role = "vendor";
+      }
 
+      const profile = {
+        uid: firebaseUser.uid,
+        name: firebaseUser.displayName || "Google User",
+        email: firebaseUser.email,
+        role: role,
+        status: "active"
+      };
+
+      updateProfile(profile);
       setMessage("Google sign-in successful.");
 
-      navigate("/customer/dashboard", {
-        replace: true
-      });
+      if (role === "admin") navigate("/admin/dashboard", { replace: true });
+      else if (role === "vendor") navigate("/vendor/dashboard", { replace: true });
+      else navigate("/customer/dashboard", { replace: true });
 
     } catch (err) {
-
+      console.error("Google sign in error:", err);
       setError(
         err.code?.replace("auth/", "").replaceAll("-", " ") ||
+        err.message ||
         "Google sign-in failed."
       );
-
     } finally {
-
       setLoading(false);
-
     }
   }
 

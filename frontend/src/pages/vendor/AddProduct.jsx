@@ -10,6 +10,7 @@ import {
 
 import { useAuth } from "../../context/AuthContext";
 import "./styles/Vendor.css";
+import { createBackendProduct } from "../../api/client";
 
 const initialForm = {
   name: "",
@@ -49,7 +50,7 @@ export default function AddProduct() {
       : `product-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
 
     setMessage("");
@@ -79,6 +80,29 @@ export default function AddProduct() {
     setSubmitting(true);
 
     try {
+      // 1. Submit to real Spring Boot backend
+      try {
+        await createBackendProduct({
+          name: form.name.trim(),
+          description: form.description.trim(),
+          basePrice: Number(form.price),
+          categoryId: 1, // Default baseline category (seeded by DataInitializer)
+          brandId: 1,    // Default baseline brand (seeded by DataInitializer)
+          variants: [
+            {
+              sku: `SKU-${Date.now().toString().slice(-6)}`,
+              size: "Standard",
+              color: "Default",
+              price: Number(form.price),
+              stockQuantity: Number(form.stock)
+            }
+          ],
+          imageUrls: [form.image.trim() || "https://images.unsplash.com/photo-1505740420928-5e560c06d30e"]
+        });
+      } catch (backendErr) {
+        console.warn("Backend save attempt (saving locally as well):", backendErr);
+      }
+
       const savedProducts = JSON.parse(
         localStorage.getItem("products") || "[]"
       );

@@ -1,86 +1,105 @@
 
 import React, { useEffect, useState } from "react";
-// import {
-//   collection,
-//   getDocs,
-//   doc,
-//   updateDoc
-// } from "firebase/firestore";
-
-// import { db } from "../../lib/firebase";
 import "../admin/styles/Admin.css";
+import { apiRequest } from "../../api/client";
 
 function AdminOrders() {
   const [orders, setOrders] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const fetchOrders = async () => {
-    const snapshot = await getDocs(collection(db, "orders"));
+    setLoading(true);
+    setError("");
+    try {
+      const data = await apiRequest("/orders");
+      const list = data?.content || (Array.isArray(data) ? data : []);
+      setOrders(list);
+    } catch (err) {
+      // Fallback to localStorage
+      console.warn("Backend /orders not available, using localStorage:", err);
+      try {
+        const saved = JSON.parse(localStorage.getItem("orders") || "[]");
+        setOrders(Array.isArray(saved) ? saved : []);
+      } catch {
+        setError("Could not load orders.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    setOrders(
-      snapshot.docs.map(d => ({
-        id: d.id,
-        ...d.data()
-      }))
-    );
+  const updateOrderStatus = async (id, status) => {
+    try {
+      await apiRequest(`/orders/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      await fetchOrders();
+    } catch (err) {
+      // Fallback: update in localStorage
+      const saved = JSON.parse(localStorage.getItem("orders") || "[]");
+      const updated = saved.map(o => o.id === id ? { ...o, status } : o);
+      localStorage.setItem("orders", JSON.stringify(updated));
+      await fetchOrders();
+    }
   };
 
   useEffect(() => {
     fetchOrders();
   }, []);
 
-  const updateOrderStatus = async (id, status) => {
-    try {
-      await updateDoc(doc(db, "orders", id), { status });
-      await fetchOrders();
-    } catch (error) {
-      alert(error.message);
-    }
-  };
-
   return (
     <div className="admin-container">
       <h1>Manage Orders</h1>
 
-      <div className="admin-table-wrapper">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Order ID</th>
-              <th>Customer</th>
-              <th>Product</th>
-              <th>Amount</th>
-              <th>Status</th>
-              <th>Update</th>
-            </tr>
-          </thead>
+      {error && <div className="admin-error">{error}</div>}
 
-          <tbody>
-            {orders.map(order => (
-              <tr key={order.id}>
-                <td>{order.id}</td>
-                <td>{order.customerName}</td>
-                <td>{order.productName}</td>
-                <td>₹{order.totalAmount}</td>
-                <td>{order.status}</td>
-                <td>
-                  <select
-                    value={order.status || "pending"}
-                    onChange={e =>
-                      updateOrderStatus(order.id, e.target.value)
-                    }
-                  >
-                    <option value="pending">Pending</option>
-                    <option value="processing">Processing</option>
-                    <option value="shipped">Shipped</option>
-                    <option value="delivered">Delivered</option>
-                    <option value="cancelled">Cancelled</option>
-                  </select>
-                </td>
+      {loading ? (
+        <p>Loading orders...</p>
+      ) : orders.length === 0 ? (
+        <p>No orders found.</p>
+      ) : (
+        <div className="admin-table-wrapper">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Update</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {orders.map(order => (
+                <tr key={order.orderId || order.id}>
+                  <td>#{String(order.orderId || order.id || "").slice(-6)}</td>
+                  <td>{order.customerName || order.user?.fullName || "Customer"}</td>
+                  <td>₹{Number(order.totalAmount || order.total || 0).toLocaleString("en-IN")}</td>
+                  <td>
+                    <span className={`vendor-status-badge ${(order.status || "pending").toLowerCase()}`}>
+                      {order.status || "Pending"}
+                    </span>
+                  </td>
+                  <td>
+                    <select
+                      value={order.status || "PENDING"}
+                      onChange={e => updateOrderStatus(order.orderId || order.id, e.target.value)}
+                    >
+                      <option value="PENDING">Pending</option>
+                      <option value="PROCESSING">Processing</option>
+                      <option value="SHIPPED">Shipped</option>
+                      <option value="DELIVERED">Delivered</option>
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

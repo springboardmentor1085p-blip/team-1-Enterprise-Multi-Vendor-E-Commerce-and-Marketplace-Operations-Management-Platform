@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 
-import com.karthi.Enum.OrderStatus;
+import com.karthi.ecommerce.Enum.OrderStatus;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

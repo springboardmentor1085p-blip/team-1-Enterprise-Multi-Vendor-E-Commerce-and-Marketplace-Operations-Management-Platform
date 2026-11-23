@@ -10,8 +10,8 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.karthi.Enum.OrderStatus;
-import com.karthi.Enum.PaymentStatus;
+import com.karthi.ecommerce.Enum.OrderStatus;
+import com.karthi.ecommerce.Enum.PaymentStatus;
 import com.karthi.ecommerce.DTO.AddressResponseDto;
 import com.karthi.ecommerce.DTO.CheckoutRequestDto;
 import com.karthi.ecommerce.DTO.OrderResponseDto;

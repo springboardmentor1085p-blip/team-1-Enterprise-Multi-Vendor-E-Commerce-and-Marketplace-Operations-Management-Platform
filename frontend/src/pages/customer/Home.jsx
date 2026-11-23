@@ -13,6 +13,7 @@ import { products as staticProducts } from "../../data/products";
 import WishlistButton from "../../components/WishlistButton";
 import ProductFilters from "../../components/ProductFilters";
 import ProductCard from "../../components/ProductCard";
+import { getProducts } from "../../api/client";
 
 
 
@@ -20,7 +21,29 @@ export default function Home() {
     const [vendorProducts, setVendorProducts] = useState([]);
 
   useEffect(() => {
-    const loadProducts = () => {
+    const loadProducts = async () => {
+      try {
+        const backendResult = await getProducts();
+        const items = backendResult?.content || (Array.isArray(backendResult) ? backendResult : []);
+        if (items.length > 0) {
+          const mapped = items.map(p => ({
+            id: p.id || p.productId,
+            name: p.name,
+            category: p.categoryName || "Electronics",
+            price: p.basePrice || p.price || 99,
+            image: p.imageUrls?.[0] || p.image || "https://images.unsplash.com/photo-1505740420928-5e560c06d30e",
+            description: p.description,
+            approved: true,
+            rating: p.averageRating || 4.5,
+            reviewsCount: p.reviewCount || 12
+          }));
+          setVendorProducts(mapped);
+          return;
+        }
+      } catch (backendErr) {
+        console.warn("Backend products fetch, using local fallback:", backendErr);
+      }
+
       try {
         const saved = JSON.parse(
           localStorage.getItem("products") || "[]"

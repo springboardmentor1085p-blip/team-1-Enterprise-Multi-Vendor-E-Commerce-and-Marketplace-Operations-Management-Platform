@@ -15,7 +15,7 @@ import { useAuth } from "../../context/AuthContext";
 import "./styles/Vendor.css";
 
 export default function VendorLayout({ children }) {
-  const { user } = useAuth();
+  const { user, logoutProfile } = useAuth();
   const navigate = useNavigate();
 
   const [dark, setDark] = React.useState(
@@ -30,7 +30,8 @@ export default function VendorLayout({ children }) {
   }, [dark]);
 
   function logout() {
-    navigate("/login");
+    logoutProfile();
+    navigate("/login", { replace: true });
   }
 
   const links = [
