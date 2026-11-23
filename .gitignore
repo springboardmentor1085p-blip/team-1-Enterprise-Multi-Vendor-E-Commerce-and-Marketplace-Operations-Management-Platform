@@ -48,3 +48,6 @@ replay_pid*
 .Trashes
 ehthumbs.db
 Thumbs.db
+
+frontend/dist/
+frontend/node_modules/
