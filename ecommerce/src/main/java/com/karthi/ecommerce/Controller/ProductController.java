@@ -176,7 +176,7 @@ public class ProductController {
             return PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
         }
         String[] parts = sort.split(",");
-        String property = parts[0].trim().toLowerCase();
+        String property = (parts.length > 0 && !parts[0].isBlank()) ? parts[0].trim().toLowerCase() : "createdat";
         Sort.Direction direction = (parts.length > 1 && parts[1].trim().equalsIgnoreCase("asc"))
                 ? Sort.Direction.ASC
                 : Sort.Direction.DESC;
