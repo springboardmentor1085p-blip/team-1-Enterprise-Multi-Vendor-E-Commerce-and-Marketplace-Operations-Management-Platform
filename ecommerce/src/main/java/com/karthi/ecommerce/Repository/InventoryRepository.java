@@ -15,11 +15,11 @@ public interface InventoryRepository extends JpaRepository<Inventory, Long> {
     Optional<Inventory> findByWarehouse_WarehouseIdAndVariant_VariantId(Long warehouseId, Long variantId);
     List<Inventory> findByVariant_VariantId(Long variantId);
 
-    @Query("SELECT i FROM Inventory i WHERE (i.quantityOnHand - i.quantityReserved) <= i.reorderLevel")
+    @Query("SELECT i FROM Inventory i WHERE (i.quantityOnHand - i.quantityReserved) <= COALESCE(i.reorderLevel, 5)")
     List<Inventory> findLowStockInventories();
 
     @Query("SELECT i FROM Inventory i WHERE i.variant.product.vendor.vendorId = :vendorId " +
-           "AND (i.quantityOnHand - i.quantityReserved) <= i.reorderLevel")
+           "AND (i.quantityOnHand - i.quantityReserved) <= COALESCE(i.reorderLevel, 5)")
     List<Inventory> findLowStockInventoriesByVendor(@Param("vendorId") Long vendorId);
 
     @Query("SELECT COALESCE(SUM(i.quantityOnHand - i.quantityReserved), 0) FROM Inventory i WHERE i.variant.variantId = :variantId")

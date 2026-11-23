@@ -28,6 +28,7 @@ import com.karthi.ecommerce.DTO.ProductRequestDto;
 import com.karthi.ecommerce.DTO.ProductResponseDto;
 import com.karthi.ecommerce.DTO.ProductStatusUpdateDto;
 import com.karthi.ecommerce.DTO.ProductUpdateRequestDto;
+import com.karthi.ecommerce.DTO.RatingUpdateRequestDto;
 import com.karthi.ecommerce.Model.User;
 import com.karthi.ecommerce.Repository.UserRepository;
 import com.karthi.ecommerce.Service.ProductService;
@@ -146,6 +147,13 @@ public class ProductController {
     @GetMapping("/products/{id}")
     public ResponseEntity<ProductResponseDto> getProductById(@PathVariable Long id) {
         return ResponseEntity.ok(productService.getProductById(id));
+    }
+
+    @PatchMapping("/products/{id}/rating")
+    public ResponseEntity<ProductResponseDto> updateProductRating(
+            @PathVariable Long id,
+            @Valid @RequestBody RatingUpdateRequestDto request) {
+        return ResponseEntity.ok(productService.updateProductRating(id, request.averageRating(), request.reviewCount()));
     }
 
     @GetMapping("/products/search")

@@ -11,10 +11,13 @@ import com.karthi.ecommerce.Model.Brand;
 import com.karthi.ecommerce.Model.Category;
 import com.karthi.ecommerce.Model.Role;
 import com.karthi.ecommerce.Model.User;
+import com.karthi.ecommerce.Model.Vendor;
+import com.karthi.ecommerce.Enum.VendorStatus;
 import com.karthi.ecommerce.Repository.BrandRepository;
 import com.karthi.ecommerce.Repository.CategoryRepository;
 import com.karthi.ecommerce.Repository.RoleRepository;
 import com.karthi.ecommerce.Repository.UserRepository;
+import com.karthi.ecommerce.Repository.VendorRepository;
 
 @Component
 public class DataInitializer implements CommandLineRunner {
@@ -24,17 +27,20 @@ public class DataInitializer implements CommandLineRunner {
     private final PasswordEncoder passwordEncoder;
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
+    private final VendorRepository vendorRepository;
 
     public DataInitializer(UserRepository userRepository,
                            RoleRepository roleRepository,
                            PasswordEncoder passwordEncoder,
                            CategoryRepository categoryRepository,
-                           BrandRepository brandRepository) {
+                           BrandRepository brandRepository,
+                           VendorRepository vendorRepository) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.categoryRepository = categoryRepository;
         this.brandRepository = brandRepository;
+        this.vendorRepository = vendorRepository;
     }
 
     @Override
@@ -65,6 +71,43 @@ public class DataInitializer implements CommandLineRunner {
 
             userRepository.save(admin);
             System.out.println(">>> [DataInitializer] Seeded default admin account: " + adminEmail + " (password: Admin@123)");
+        }
+
+        // Seed admin@gmail.com and vendor@gmail.com for seamless UI demonstration
+        if (userRepository.findByEmail("admin@gmail.com").isEmpty()) {
+            User adminUI = new User();
+            adminUI.setEmail("admin@gmail.com");
+            adminUI.setFullName("Platform Administrator");
+            adminUI.setPhone("+1234567891");
+            adminUI.setPasswordHash(passwordEncoder.encode("Admin@123"));
+            adminUI.setActive(true);
+            Set<Role> roles = new HashSet<>();
+            roles.add(roleAdmin);
+            adminUI.setRoles(roles);
+            userRepository.save(adminUI);
+        }
+
+        Role roleVendor = roleRepository.findByRoleName("ROLE_VENDOR").orElseGet(() -> roleRepository.save(new Role("ROLE_VENDOR")));
+        Role roleCustomer = roleRepository.findByRoleName("ROLE_CUSTOMER").orElseGet(() -> roleRepository.save(new Role("ROLE_CUSTOMER")));
+        if (userRepository.findByEmail("vendor@gmail.com").isEmpty()) {
+            User vendorUser = new User();
+            vendorUser.setEmail("vendor@gmail.com");
+            vendorUser.setFullName("Vendor User");
+            vendorUser.setPhone("+1234567892");
+            vendorUser.setPasswordHash(passwordEncoder.encode("Vendor@123"));
+            vendorUser.setActive(true);
+            Set<Role> roles = new HashSet<>();
+            roles.add(roleVendor);
+            roles.add(roleCustomer);
+            vendorUser.setRoles(roles);
+            User savedVendor = userRepository.save(vendorUser);
+
+            Vendor vendor = new Vendor();
+            vendor.setUser(savedVendor);
+            vendor.setBusinessName("ShopStack Vendor");
+            vendor.setStatus(VendorStatus.APPROVED);
+            vendor.setCommissionRate(new java.math.BigDecimal("10.00"));
+            vendorRepository.save(vendor);
         }
 
         // 3. Seed baseline categories for catalog demonstration if none exist
