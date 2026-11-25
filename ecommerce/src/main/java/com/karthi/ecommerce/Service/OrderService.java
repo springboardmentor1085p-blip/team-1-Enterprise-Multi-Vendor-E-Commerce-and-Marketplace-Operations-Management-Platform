@@ -53,6 +53,7 @@ public class OrderService {
     private final PaymentRepository paymentRepository;
     private final InventoryService inventoryService;
     private final RefundService refundService;
+    private final CouponService couponService;
 
     // Strict state transition map defining permitted next statuses
     private static final Map<OrderStatus, Set<OrderStatus>> VALID_TRANSITIONS = Map.of(
@@ -76,6 +77,23 @@ public class OrderService {
                         PaymentRepository paymentRepository,
                         InventoryService inventoryService,
                         @Lazy RefundService refundService) {
+        this(orderRepository, orderItemRepository, statusHistoryRepository, cartRepository,
+                cartItemRepository, addressRepository, userRepository, paymentRepository,
+                inventoryService, refundService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OrderService(OrderRepository orderRepository,
+                        OrderItemRepository orderItemRepository,
+                        OrderStatusHistoryRepository statusHistoryRepository,
+                        CartRepository cartRepository,
+                        CartItemRepository cartItemRepository,
+                        AddressRepository addressRepository,
+                        UserRepository userRepository,
+                        PaymentRepository paymentRepository,
+                        InventoryService inventoryService,
+                        @Lazy RefundService refundService,
+                        CouponService couponService) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.statusHistoryRepository = statusHistoryRepository;
@@ -86,6 +104,7 @@ public class OrderService {
         this.paymentRepository = paymentRepository;
         this.inventoryService = inventoryService;
         this.refundService = refundService;
+        this.couponService = couponService;
     }
 
     @Transactional
@@ -126,10 +145,14 @@ public class OrderService {
         }
 
         BigDecimal discount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal tax = subtotal.multiply(new BigDecimal("0.05")).setScale(2, RoundingMode.HALF_UP);
+        if (couponService != null && dto.getCouponCode() != null && !dto.getCouponCode().isBlank()) {
+            discount = couponService.calculateDiscountOrThrow(dto.getCouponCode(), subtotal, userId);
+        }
+        BigDecimal discountedSubtotal = subtotal.subtract(discount).max(BigDecimal.ZERO);
+        BigDecimal tax = discountedSubtotal.multiply(new BigDecimal("0.05")).setScale(2, RoundingMode.HALF_UP);
         BigDecimal shippingFee = (subtotal.compareTo(new BigDecimal("500")) >= 0 ? BigDecimal.ZERO : new BigDecimal("50"))
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal grandTotal = subtotal.subtract(discount).add(tax).add(shippingFee).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal grandTotal = discountedSubtotal.add(tax).add(shippingFee).setScale(2, RoundingMode.HALF_UP);
 
         // Create Order
         Order order = new Order();
@@ -144,6 +167,10 @@ public class OrderService {
         order.setGrandTotal(grandTotal);
 
         Order savedOrder = orderRepository.save(order);
+
+        if (couponService != null && dto.getCouponCode() != null && !dto.getCouponCode().isBlank()) {
+            couponService.recordRedemption(dto.getCouponCode(), user, savedOrder, discount);
+        }
 
         // Create Order Items and reserve inventory
         List<OrderItem> orderItems = new ArrayList<>();

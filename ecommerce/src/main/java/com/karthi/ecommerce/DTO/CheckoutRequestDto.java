@@ -10,4 +10,6 @@ public class CheckoutRequestDto {
     private Long shippingAddressId;
 
     private String paymentProvider = "MOCK_GATEWAY"; // e.g. STRIPE, RAZORPAY, PAYPAL, CASH_ON_DELIVERY, MOCK_GATEWAY
+
+    private String couponCode;
 }

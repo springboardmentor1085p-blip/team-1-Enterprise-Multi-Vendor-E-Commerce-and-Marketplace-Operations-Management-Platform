@@ -11,6 +11,10 @@ const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8080";
  * Attaches Firebase ID token if user is signed in.
  */
 async function getAuthHeader() {
+  const jwt = localStorage.getItem("token");
+  if (jwt) {
+    return { Authorization: `Bearer ${jwt}` };
+  }
   try {
     const { auth } = await import("../lib/firebase");
     const user = auth.currentUser;
@@ -103,4 +107,22 @@ export const paymentApi = {
     }),
   getOrderPayments: (orderId) => apiFetch(`/api/payments/order/${orderId}`),
   verifyPayment: (reference) => apiFetch(`/api/payments/verify/${reference}`),
+};
+
+// ─── Coupon API ─────────────────────────────────────
+export const couponApi = {
+  getActiveCoupons: () => apiFetch("/api/coupons/active"),
+  validateCoupon: (code, orderAmount) =>
+    apiFetch("/api/coupons/validate", {
+      method: "POST",
+      body: JSON.stringify({ code, orderAmount }),
+    }),
+  getAllCoupons: () => apiFetch("/api/coupons"),
+  createCoupon: (payload) =>
+    apiFetch("/api/coupons", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  toggleCoupon: (couponId) =>
+    apiFetch(`/api/coupons/${couponId}/toggle`, { method: "PATCH" }),
 };
