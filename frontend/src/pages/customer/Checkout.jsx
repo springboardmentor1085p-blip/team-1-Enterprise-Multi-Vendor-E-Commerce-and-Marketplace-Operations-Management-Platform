@@ -1,15 +1,31 @@
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { useCart } from "../../context/CartContext";
+import { orderApi, paymentApi, addressApi } from "../../api/api";
 import "./Checkout.css";
 
 const UPI_ID = "yourname@okaxis";
 const UPI_NAME = "SHOPSTACK";
 
 export default function Checkout() {
-  const { cart, subtotal, clearCart } = useCart();
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
+
+  // fetch saved addresses on mount
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await addressApi.getMyAddresses();
+        setAddresses(data);
+        if (data && data.length) setSelectedAddressId(data[0].addressId);
+      } catch (e) {
+        console.error('Failed to load addresses', e);
+      }
+    })();
+  }, []);
+
 
   const [form, setForm] = useState({
     name: "",
@@ -23,6 +39,8 @@ export default function Checkout() {
   const [showQR, setShowQR] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [bank, setBank] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState("");
 
   const [card, setCard] = useState({
     holder: "",
@@ -78,16 +96,10 @@ export default function Checkout() {
     });
   }
 
-  function placeOrder(e) {
+  async function placeOrder(e) {
     e.preventDefault();
-
     if (!cart.length) return;
-
-    if (paymentMethod === "cod") {
-      setPlaced(true);
-      clearCart();
-      return;
-    }
+    setApiError("");
 
     if (paymentMethod === "qr") {
       setShowQR(true);
@@ -109,20 +121,45 @@ export default function Checkout() {
         alert("Please enter valid demo card details.");
         return;
       }
+    }
 
-      alert(
-        "Demo card payment screen completed! No real payment was processed."
-      );
+    if (paymentMethod === "netbanking" && !bank) {
+      alert("Please select your bank.");
       return;
     }
 
-    if (paymentMethod === "netbanking") {
-      if (!bank) {
-        alert("Please select your bank.");
-        return;
+    // ── Call the backend ──────────────────────────────────────
+    setLoading(true);
+    try {
+      // 1. Place the order – backend expects only shippingAddressId and paymentProvider
+      const orderPayload = {
+        shippingAddressId: selectedAddressId, // use selected address
+        paymentProvider: paymentMethod.toUpperCase(),
+      };
+
+      const orderResponse = await orderApi.placeOrder(orderPayload);
+      const orderId = orderResponse?.orderId || orderResponse?.id;
+
+      // 2. Record the payment
+      if (orderId) {
+        await paymentApi.processPayment({
+          orderId,
+          paymentMethod: paymentMethod.toUpperCase(),
+          amount: total,
+          currency: "INR",
+          bankName: bank || null,
+        });
       }
 
-     
+      // 3. Clear the cart and show success
+      clearCart();
+      setPlaced(true);
+    } catch (err) {
+      setApiError(
+        err.message || "Could not place order. Please try again."
+      );
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -481,8 +518,11 @@ export default function Checkout() {
           <button
             className="btn-buy checkout-btn"
             type="submit"
+            disabled={loading}
           >
-            {paymentMethod === "cod"
+            {loading
+              ? "Placing order…"
+              : paymentMethod === "cod"
               ? `Place order · ₹${total.toLocaleString("en-IN")}`
               : paymentMethod === "qr"
               ? showQR
@@ -494,6 +534,10 @@ export default function Checkout() {
               ? "Continue with Card"
               : "Continue with Net Banking"}
           </button>
+
+          {apiError && (
+            <p style={{ color: "red", marginTop: "0.5rem" }}>{apiError}</p>
+          )}
 
          
 
