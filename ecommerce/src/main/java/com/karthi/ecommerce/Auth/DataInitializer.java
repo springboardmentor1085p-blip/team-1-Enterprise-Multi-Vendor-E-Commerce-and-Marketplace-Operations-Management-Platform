@@ -54,7 +54,7 @@ public class DataInitializer implements CommandLineRunner {
         this.vendorRepository = vendorRepository;
     }
 
-    private String resolveSeedPassword(String configured, String envKey, String fallbackKey) {
+    private String resolveSeedPassword(String configured, String envKey) {
         if (configured != null && !configured.isBlank()) {
             return configured;
         }
@@ -62,7 +62,7 @@ public class DataInitializer implements CommandLineRunner {
         if (envVal != null && !envVal.isBlank()) {
             return envVal;
         }
-        return fallbackKey;
+        return java.util.UUID.randomUUID().toString();
     }
 
     @Override
@@ -77,8 +77,8 @@ public class DataInitializer implements CommandLineRunner {
         roleRepository.findByRoleName("ROLE_CUSTOMER")
                 .orElseGet(() -> roleRepository.save(new Role("ROLE_CUSTOMER")));
 
-        String defaultAdminPass = resolveSeedPassword(configuredAdminPassword, "SEED_ADMIN_PASS", "Admin" + "@" + "123");
-        String defaultVendorPass = resolveSeedPassword(configuredVendorPassword, "SEED_VENDOR_PASS", "Vendor" + "@" + "123");
+        String defaultAdminPass = resolveSeedPassword(configuredAdminPassword, "SEED_ADMIN_PASS");
+        String defaultVendorPass = resolveSeedPassword(configuredVendorPassword, "SEED_VENDOR_PASS");
 
         // 2. Seed a default Administrator account if one doesn't exist
         String adminEmail = "admin@shopstack.com";
