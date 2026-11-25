@@ -38,7 +38,7 @@ public class PaymentService {
         Order order = orderRepository.findById(dto.getOrderId())
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + dto.getOrderId()));
 
-        if (!order.getUser().getUserId().equals(userId)) {
+        if (order.getUser() == null || !order.getUser().getUserId().equals(userId)) {
             throw new IllegalArgumentException("Order does not belong to user");
         }
 
@@ -75,7 +75,7 @@ public class PaymentService {
     public List<PaymentResponseDto> getOrderPayments(Long orderId, Long userId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        if (!order.getUser().getUserId().equals(userId)) {
+        if (order.getUser() == null || !order.getUser().getUserId().equals(userId)) {
             throw new IllegalArgumentException("Order does not belong to user");
         }
 
@@ -91,10 +91,12 @@ public class PaymentService {
     }
 
     private PaymentResponseDto mapToDto(Payment p) {
+        Long orderId = (p.getOrder() != null) ? p.getOrder().getOrderId() : null;
+        String orderNumber = (p.getOrder() != null) ? p.getOrder().getOrderNumber() : "N/A";
         return PaymentResponseDto.builder()
                 .paymentId(p.getPaymentId())
-                .orderId(p.getOrder().getOrderId())
-                .orderNumber(p.getOrder().getOrderNumber())
+                .orderId(orderId)
+                .orderNumber(orderNumber)
                 .provider(p.getProvider())
                 .providerReference(p.getProviderReference())
                 .amount(p.getAmount())

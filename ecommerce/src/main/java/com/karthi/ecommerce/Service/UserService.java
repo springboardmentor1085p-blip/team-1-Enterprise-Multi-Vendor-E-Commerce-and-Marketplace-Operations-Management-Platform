@@ -100,7 +100,7 @@ public class UserService {
             Vendor vendor = vendorOpt.get();
             vendorId = vendor.getVendorId();
             businessName = vendor.getBusinessName();
-            vendorStatus = vendor.getStatus().name();
+            vendorStatus = (vendor.getStatus() != null) ? vendor.getStatus().name() : null;
         }
 
         var customerOpt = customerProfileRepository.findByUser(user);
