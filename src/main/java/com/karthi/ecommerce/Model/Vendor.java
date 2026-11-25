@@ -3,7 +3,7 @@ package com.karthi.ecommerce.Model;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-import com.karthi.Enum.VendorStatus;
+import com.karthi.ecommerce.Enum.VendorStatus;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;

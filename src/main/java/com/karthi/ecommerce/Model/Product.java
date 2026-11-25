@@ -1,11 +1,12 @@
 package com.karthi.ecommerce.Model;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.karthi.Enum.ProductStatus;
+import com.karthi.ecommerce.Enum.ProductStatus;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -56,7 +57,16 @@ public class Product {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 30)
-    private ProductStatus status = ProductStatus.APPROVED;
+    private ProductStatus status = ProductStatus.PENDING_APPROVAL;
+
+    @Column(name = "admin_notes", length = 1000)
+    private String adminNotes;
+
+    @Column(name = "average_rating", precision = 3, scale = 2)
+    private BigDecimal averageRating = BigDecimal.ZERO;
+
+    @Column(name = "review_count")
+    private Integer reviewCount = 0;
 
     @JsonIgnore
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)

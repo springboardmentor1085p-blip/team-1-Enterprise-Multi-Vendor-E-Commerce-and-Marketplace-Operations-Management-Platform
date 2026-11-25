@@ -3,6 +3,7 @@ package com.karthi.ecommerce.Service;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -224,42 +225,47 @@ public class OrderService {
     public OrderResponseDto mapToDto(Order o) {
         List<OrderItem> items = orderItemRepository.findByOrder_OrderId(o.getOrderId());
         List<Payment> payments = paymentRepository.findByOrder_OrderId(o.getOrderId());
-        String paymentStatus = payments.isEmpty() ? "PENDING" : payments.get(0).getStatus().name();
+        String paymentStatus = (payments != null && !payments.isEmpty() && payments.get(0).getStatus() != null)
+                ? payments.get(0).getStatus().name()
+                : "PENDING";
         return mapToDto(o, items, o.getShippingAddress(), paymentStatus);
     }
 
     private OrderResponseDto mapToDto(Order o, List<OrderItem> items, Address addr, String paymentStatus) {
-        AddressResponseDto addrDto = AddressResponseDto.builder()
-                .addressId(addr.getAddressId())
-                .userId(addr.getUser().getUserId())
-                .recipientName(addr.getRecipientName())
-                .phone(addr.getPhone())
-                .addressLine(addr.getAddressLine())
-                .city(addr.getCity())
-                .region(addr.getRegion())
-                .postalCode(addr.getPostalCode())
-                .countryCode(addr.getCountryCode())
-                .isDefault(addr.isDefault())
-                .build();
+        AddressResponseDto addrDto = null;
+        if (addr != null) {
+            addrDto = AddressResponseDto.builder()
+                    .addressId(addr.getAddressId())
+                    .userId(addr.getUser() != null ? addr.getUser().getUserId() : null)
+                    .recipientName(addr.getRecipientName())
+                    .phone(addr.getPhone())
+                    .addressLine(addr.getAddressLine())
+                    .city(addr.getCity())
+                    .region(addr.getRegion())
+                    .postalCode(addr.getPostalCode())
+                    .countryCode(addr.getCountryCode())
+                    .isDefault(addr.isDefault())
+                    .build();
+        }
 
-        List<OrderResponseDto.OrderItemResponseDto> itemDtos = items.stream().map(oi ->
+        List<OrderResponseDto.OrderItemResponseDto> itemDtos = (items != null) ? items.stream().map(oi ->
                 OrderResponseDto.OrderItemResponseDto.builder()
                         .orderItemId(oi.getOrderItemId())
-                        .variantId(oi.getVariant().getVariantId())
-                        .vendorId(oi.getVendor().getVendorId())
-                        .vendorBusinessName(oi.getVendor().getBusinessName())
+                        .variantId(oi.getVariant() != null ? oi.getVariant().getVariantId() : null)
+                        .vendorId(oi.getVendor() != null ? oi.getVendor().getVendorId() : null)
+                        .vendorBusinessName(oi.getVendor() != null ? oi.getVendor().getBusinessName() : "N/A")
                         .productNameSnapshot(oi.getProductNameSnapshot())
                         .skuSnapshot(oi.getSkuSnapshot())
                         .quantity(oi.getQuantity())
                         .unitPrice(oi.getUnitPrice())
                         .lineTotal(oi.getLineTotal())
                         .build()
-        ).collect(Collectors.toList());
+        ).collect(Collectors.toList()) : Collections.emptyList();
 
         return OrderResponseDto.builder()
                 .orderId(o.getOrderId())
                 .orderNumber(o.getOrderNumber())
-                .userId(o.getUser().getUserId())
+                .userId(o.getUser() != null ? o.getUser().getUserId() : null)
                 .status(o.getStatus())
                 .subtotal(o.getSubtotal())
                 .discount(o.getDiscount())

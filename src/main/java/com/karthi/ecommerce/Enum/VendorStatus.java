@@ -1,4 +1,4 @@
-package com.karthi.Enum;
+package com.karthi.ecommerce.Enum;
 
 public enum VendorStatus {
     PENDING,

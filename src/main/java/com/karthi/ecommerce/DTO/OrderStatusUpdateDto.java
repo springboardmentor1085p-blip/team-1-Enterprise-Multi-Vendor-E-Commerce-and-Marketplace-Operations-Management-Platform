@@ -1,6 +1,6 @@
 package com.karthi.ecommerce.DTO;
 
-import com.karthi.Enum.OrderStatus;
+import com.karthi.ecommerce.Enum.OrderStatus;
 
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;

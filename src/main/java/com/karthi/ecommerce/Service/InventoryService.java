@@ -6,7 +6,7 @@ import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.karthi.Enum.MovementType;
+import com.karthi.ecommerce.Enum.MovementType;
 import com.karthi.ecommerce.DTO.InventoryUpdateDto;
 import com.karthi.ecommerce.DTO.WarehouseDto;
 import com.karthi.ecommerce.Model.Inventory;

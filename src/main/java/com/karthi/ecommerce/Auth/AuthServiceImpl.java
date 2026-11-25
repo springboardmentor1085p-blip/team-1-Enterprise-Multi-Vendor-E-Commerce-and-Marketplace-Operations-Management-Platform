@@ -13,10 +13,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.karthi.Enum.VendorStatus;
+import com.karthi.ecommerce.Enum.VendorStatus;
 import com.karthi.ecommerce.DTO.AuthResponse;
 import com.karthi.ecommerce.DTO.LoginRequest;
 import com.karthi.ecommerce.DTO.RegisterRequest;
+import com.karthi.ecommerce.DTO.SocialLoginRequest;
 import com.karthi.ecommerce.DTO.UserResponseDto;
 import com.karthi.ecommerce.Model.CustomerProfile;
 import com.karthi.ecommerce.Model.Role;
@@ -147,6 +148,44 @@ public class AuthServiceImpl implements AuthService {
 
         User user = userRepository.findByEmail(request.email())
                 .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
+        String jwtToken = jwtService.generateToken(userDetails, user.getUserId());
+
+        List<String> roleNames = user.getRoles().stream()
+                .map(Role::getRoleName)
+                .toList();
+
+        return new AuthResponse(
+                jwtToken,
+                "Bearer",
+                user.getUserId(),
+                user.getEmail(),
+                user.getFullName(),
+                roleNames,
+                jwtService.getExpirationTime()
+        );
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse socialLogin(SocialLoginRequest request) {
+        String email = request.email().toLowerCase().trim();
+        User user = userRepository.findByEmail(email).orElseGet(() -> {
+            User newUser = new User();
+            newUser.setEmail(email);
+            newUser.setFullName(request.fullName() != null && !request.fullName().isBlank() ? request.fullName() : "User");
+            newUser.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
+            newUser.setActive(true);
+
+            Set<Role> roles = new HashSet<>();
+            Role customerRole = roleRepository.findByRoleName("ROLE_CUSTOMER")
+                    .orElseGet(() -> roleRepository.save(new Role("ROLE_CUSTOMER")));
+            roles.add(customerRole);
+            newUser.setRoles(roles);
+
+            return userRepository.save(newUser);
+        });
 
         UserDetails userDetails = userDetailsService.loadUserByUsername(user.getEmail());
         String jwtToken = jwtService.generateToken(userDetails, user.getUserId());

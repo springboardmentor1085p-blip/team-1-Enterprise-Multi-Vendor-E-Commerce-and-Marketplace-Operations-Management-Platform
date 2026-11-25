@@ -33,7 +33,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
      */
     @Query(value = "SELECT DISTINCT p FROM Product p " +
            "LEFT JOIN p.variants v " +
-           "WHERE p.status = 'APPROVED' " +
+           "WHERE p.status = com.karthi.ecommerce.Enum.ProductStatus.APPROVED " +
            "AND (:categoryId IS NULL OR p.category.categoryId = :categoryId) " +
            "AND (:brandId    IS NULL OR p.brand.brandId = :brandId) " +
            "AND (:minPrice   IS NULL OR v.price >= :minPrice) " +
@@ -45,7 +45,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
            "             AND (i.quantityOnHand - i.quantityReserved) > 0))",
            countQuery = "SELECT COUNT(DISTINCT p) FROM Product p " +
            "LEFT JOIN p.variants v " +
-           "WHERE p.status = 'APPROVED' " +
+           "WHERE p.status = com.karthi.ecommerce.Enum.ProductStatus.APPROVED " +
            "AND (:categoryId IS NULL OR p.category.categoryId = :categoryId) " +
            "AND (:brandId    IS NULL OR p.brand.brandId = :brandId) " +
            "AND (:minPrice   IS NULL OR v.price >= :minPrice) " +
