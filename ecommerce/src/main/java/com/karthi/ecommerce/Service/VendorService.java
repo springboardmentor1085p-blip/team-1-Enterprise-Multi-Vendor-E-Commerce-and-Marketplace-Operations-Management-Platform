@@ -372,7 +372,7 @@ public class VendorService {
         return new VendorResponseDto(
                 vendor.getVendorId(),
                 vendor.getBusinessName(),
-                vendor.getStatus().name(),
+                vendor.getStatus() != null ? vendor.getStatus().name() : null,
                 vendor.getCommissionRate() != null ? vendor.getCommissionRate().toPlainString() : null,
                 user.getUserId(),
                 user.getEmail(),
