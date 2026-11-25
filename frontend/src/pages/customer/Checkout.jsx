@@ -196,14 +196,14 @@ export default function Checkout() {
       let addressId = selectedAddressId;
       if (!addressId) {
         const createdAddr = await addressApi.createAddress({
-          fullName: form.name,
+          recipientName: form.name,
           phone: form.phone,
-          streetAddress: form.address,
+          addressLine: form.address,
           city: form.city,
-          state: form.city,
+          region: form.city,
           postalCode: form.pincode,
-          country: "India",
-          defaultAddress: true,
+          countryCode: "IN",
+          isDefault: true,
         });
         addressId = createdAddr?.addressId || createdAddr?.id;
       }
@@ -264,7 +264,7 @@ export default function Checkout() {
           {placedOrderNumber ? ` Order #${placedOrderNumber}.` : ""}{" "}
           Payment method: {PAYMENT_LABEL_MAP[paymentMethod] || "Cash on Delivery"}.
         </p>
-        <Link className="hero-btn" to="/orders">
+        <Link className="hero-btn" to="/my-orders">
           View my orders
         </Link>
       </main>

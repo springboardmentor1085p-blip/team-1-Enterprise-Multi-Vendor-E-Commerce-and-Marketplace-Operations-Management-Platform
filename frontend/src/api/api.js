@@ -53,10 +53,10 @@ export async function apiFetch(endpoint, options = {}) {
 // ─── Cart API ────────────────────────────────────────
 export const cartApi = {
   getCart: () => apiFetch("/api/cart"),
-  addItem: (productId, quantity = 1) =>
+  addItem: (variantId, quantity = 1) =>
     apiFetch("/api/cart/items", {
       method: "POST",
-      body: JSON.stringify({ productId, quantity }),
+      body: JSON.stringify({ variantId, quantity }),
     }),
   updateItem: (itemId, quantity) =>
     apiFetch(`/api/cart/items/${itemId}`, {
