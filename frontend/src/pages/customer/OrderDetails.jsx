@@ -6,7 +6,7 @@ import "../../styles.css";
 
 export default function OrderDetails() {
   const { id } = useParams();
-  const { orders, setOrders } = useShop();
+  const { orders, cancelOrder } = useShop();
 
   const order = orders.find(
     (o) => String(o.id) === String(id)
@@ -60,19 +60,8 @@ export default function OrderDetails() {
 
   const cancel = () => {
     if (!["Processing", "Shipped"].includes(order.status)) return;
-
     if (window.confirm("Are you sure you want to cancel this order?")) {
-      setOrders((old) =>
-        old.map((o) =>
-          String(o.id) === String(id)
-            ? {
-                ...o,
-                status: "Cancelled",
-                expected: "Order cancelled"
-              }
-            : o
-        )
-      );
+      cancelOrder(id);
     }
   };
 

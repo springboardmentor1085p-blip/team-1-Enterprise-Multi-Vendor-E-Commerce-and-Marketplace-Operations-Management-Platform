@@ -1,5 +1,6 @@
 package com.karthi.ecommerce.Auth;
 
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -12,12 +13,14 @@ import org.springframework.stereotype.Component;
 
 import com.karthi.ecommerce.Model.Brand;
 import com.karthi.ecommerce.Model.Category;
+import com.karthi.ecommerce.Model.Coupon;
 import com.karthi.ecommerce.Model.Role;
 import com.karthi.ecommerce.Model.User;
 import com.karthi.ecommerce.Model.Vendor;
 import com.karthi.ecommerce.Enum.VendorStatus;
 import com.karthi.ecommerce.Repository.BrandRepository;
 import com.karthi.ecommerce.Repository.CategoryRepository;
+import com.karthi.ecommerce.Repository.CouponRepository;
 import com.karthi.ecommerce.Repository.RoleRepository;
 import com.karthi.ecommerce.Repository.UserRepository;
 import com.karthi.ecommerce.Repository.VendorRepository;
@@ -33,6 +36,7 @@ public class DataInitializer implements CommandLineRunner {
     private final CategoryRepository categoryRepository;
     private final BrandRepository brandRepository;
     private final VendorRepository vendorRepository;
+    private final CouponRepository couponRepository;
 
     @Value("${app.seed.admin-password:${SEED_ADMIN_PASSWORD:}}")
     private String configuredAdminPassword;
@@ -45,13 +49,15 @@ public class DataInitializer implements CommandLineRunner {
                            PasswordEncoder passwordEncoder,
                            CategoryRepository categoryRepository,
                            BrandRepository brandRepository,
-                           VendorRepository vendorRepository) {
+                           VendorRepository vendorRepository,
+                           CouponRepository couponRepository) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
         this.categoryRepository = categoryRepository;
         this.brandRepository = brandRepository;
         this.vendorRepository = vendorRepository;
+        this.couponRepository = couponRepository;
     }
 
     private String resolveSeedPassword(String configured, String envKey) {
@@ -176,6 +182,31 @@ public class DataInitializer implements CommandLineRunner {
             brandRepository.save(new Brand(null, "Nike"));
             brandRepository.save(new Brand(null, "Logitech"));
             log.info("Seeded baseline brands");
+        }
+
+        // 5. Seed baseline promotional coupons if none exist
+        if (couponRepository.count() == 0) {
+            Coupon welcome = new Coupon();
+            welcome.setCode("WELCOME10");
+            welcome.setDescription("10% off up to ₹500 on your order");
+            welcome.setDiscountType("PERCENTAGE");
+            welcome.setDiscountValue(new BigDecimal("10.00"));
+            welcome.setMinOrderAmount(BigDecimal.ZERO);
+            welcome.setMaxDiscountAmount(new BigDecimal("500.00"));
+            welcome.setPerUserLimit(5);
+            welcome.setActive(true);
+            couponRepository.save(welcome);
+
+            Coupon save200 = new Coupon();
+            save200.setCode("SAVE200");
+            save200.setDescription("Flat ₹200 off on orders above ₹999");
+            save200.setDiscountType("FIXED");
+            save200.setDiscountValue(new BigDecimal("200.00"));
+            save200.setMinOrderAmount(new BigDecimal("999.00"));
+            save200.setPerUserLimit(5);
+            save200.setActive(true);
+            couponRepository.save(save200);
+            log.info("Seeded baseline coupons: WELCOME10, SAVE200");
         }
     }
 }

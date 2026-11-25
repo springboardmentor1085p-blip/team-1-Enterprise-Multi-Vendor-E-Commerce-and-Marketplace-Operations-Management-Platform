@@ -1,15 +1,61 @@
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { useCart } from "../../context/CartContext";
+import { orderApi, paymentApi, addressApi, couponApi } from "../../api/api";
 import "./Checkout.css";
 
 const UPI_ID = "yourname@okaxis";
 const UPI_NAME = "SHOPSTACK";
 
+const PAYMENT_PROVIDER_MAP = {
+  cod: "CASH_ON_DELIVERY",
+  upi: "RAZORPAY",
+  qr: "RAZORPAY",
+  card: "RAZORPAY",
+  netbanking: "RAZORPAY",
+};
+
+const PAYMENT_LABEL_MAP = {
+  cod: "Cash on Delivery",
+  upi: "UPI",
+  qr: "UPI QR Code",
+  card: "Credit / Debit Card",
+  netbanking: "Net Banking",
+};
+
 export default function Checkout() {
   const { cart, subtotal, clearCart } = useCart();
+  const [addresses, setAddresses] = useState([]);
+  const [selectedAddressId, setSelectedAddressId] = useState(null);
+  const [availableCoupons, setAvailableCoupons] = useState([]);
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [couponMessage, setCouponMessage] = useState("");
+  const [couponError, setCouponError] = useState("");
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [placedOrderNumber, setPlacedOrderNumber] = useState("");
+
+  // fetch saved addresses & active coupons on mount
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await addressApi.getMyAddresses();
+        setAddresses(data || []);
+        if (data && data.length) setSelectedAddressId(data[0].addressId);
+      } catch (e) {
+        console.error("Failed to load addresses", e);
+      }
+      try {
+        const coupons = await couponApi.getActiveCoupons();
+        setAvailableCoupons(coupons || []);
+      } catch {
+        // coupons optional
+      }
+    })();
+  }, []);
+
 
   const [form, setForm] = useState({
     name: "",
@@ -23,6 +69,8 @@ export default function Checkout() {
   const [showQR, setShowQR] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [bank, setBank] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState("");
 
   const [card, setCard] = useState({
     holder: "",
@@ -31,8 +79,45 @@ export default function Checkout() {
     cvv: ""
   });
 
-  const shipping = subtotal >= 999 || subtotal === 0 ? 0 : 49;
-  const total = subtotal + shipping;
+  const discount = appliedCoupon?.discountAmount ? Number(appliedCoupon.discountAmount) : 0;
+  const shipping = subtotal >= 500 || subtotal === 0 ? 0 : 50;
+  const discountedSubtotal = Math.max(0, subtotal - discount);
+  const tax = Number((discountedSubtotal * 0.05).toFixed(2));
+  const total = Number((discountedSubtotal + tax + shipping).toFixed(2));
+
+  async function handleApplyCoupon(codeOverride) {
+    const code = (codeOverride ?? couponInput).trim().toUpperCase();
+    if (!code) {
+      setCouponError("Please enter a coupon code.");
+      return;
+    }
+    setCouponError("");
+    setCouponMessage("");
+    setApplyingCoupon(true);
+    try {
+      const res = await couponApi.validateCoupon(code, subtotal);
+      if (res?.valid) {
+        setAppliedCoupon(res);
+        setCouponInput(res.code || code);
+        setCouponMessage(res.message || `Coupon ${code} applied!`);
+      } else {
+        setAppliedCoupon(null);
+        setCouponError(res?.message || "Invalid coupon code.");
+      }
+    } catch (err) {
+      setAppliedCoupon(null);
+      setCouponError(err.message || "Could not validate coupon.");
+    } finally {
+      setApplyingCoupon(false);
+    }
+  }
+
+  function handleRemoveCoupon() {
+    setAppliedCoupon(null);
+    setCouponInput("");
+    setCouponMessage("");
+    setCouponError("");
+  }
 
   const upiLink =
     `upi://pay?pa=${encodeURIComponent(UPI_ID)}` +
@@ -78,24 +163,13 @@ export default function Checkout() {
     });
   }
 
-  function placeOrder(e) {
+  async function placeOrder(e) {
     e.preventDefault();
-
     if (!cart.length) return;
+    setApiError("");
 
-    if (paymentMethod === "cod") {
-      setPlaced(true);
-      clearCart();
-      return;
-    }
-
-    if (paymentMethod === "qr") {
+    if (paymentMethod === "qr" && !showQR) {
       setShowQR(true);
-      return;
-    }
-
-    if (paymentMethod === "upi") {
-      window.location.href = upiLink;
       return;
     }
 
@@ -109,20 +183,74 @@ export default function Checkout() {
         alert("Please enter valid demo card details.");
         return;
       }
+    }
 
-      alert(
-        "Demo card payment screen completed! No real payment was processed."
-      );
+    if (paymentMethod === "netbanking" && !bank) {
+      alert("Please select your bank.");
       return;
     }
 
-    if (paymentMethod === "netbanking") {
-      if (!bank) {
-        alert("Please select your bank.");
-        return;
+    // ── Call the backend ──────────────────────────────────────
+    setLoading(true);
+    try {
+      let addressId = selectedAddressId;
+      if (!addressId) {
+        const createdAddr = await addressApi.createAddress({
+          recipientName: form.name,
+          phone: form.phone,
+          addressLine: form.address,
+          city: form.city,
+          region: form.city,
+          postalCode: form.pincode,
+          countryCode: "IN",
+          isDefault: true,
+        });
+        addressId = createdAddr?.addressId || createdAddr?.id;
       }
 
-     
+      const provider = PAYMENT_PROVIDER_MAP[paymentMethod] || "MOCK_GATEWAY";
+
+      // 1. Place the order – backend validates coupon & computes authoritative grandTotal
+      const orderPayload = {
+        shippingAddressId: addressId,
+        paymentProvider: provider,
+        ...(appliedCoupon?.code ? { couponCode: appliedCoupon.code } : {}),
+      };
+
+      const orderResponse = await orderApi.placeOrder(orderPayload);
+      const orderId = orderResponse?.orderId || orderResponse?.id;
+      const orderTotal = orderResponse?.grandTotal ?? total;
+      setPlacedOrderNumber(orderResponse?.orderNumber || "");
+
+      // 2. Process payment with matching PaymentRequestDto fields
+      if (orderId) {
+        const idempotencyKey =
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `pay-${orderId}-${Date.now()}`;
+        await paymentApi.processPayment({
+          orderId,
+          provider,
+          providerReference:
+            paymentMethod === "netbanking" && bank
+              ? `NB-${bank}`
+              : `${paymentMethod.toUpperCase()}-${orderId}`,
+          amount: orderTotal,
+          currency: "INR",
+          sandboxOutcome: "SUCCESS",
+          idempotencyKey,
+        });
+      }
+
+      // 3. Clear the cart and show success
+      clearCart();
+      setPlaced(true);
+    } catch (err) {
+      setApiError(
+        err.message || "Could not place order. Please try again."
+      );
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -133,10 +261,11 @@ export default function Checkout() {
         <h1>Order placed successfully!</h1>
         <p>
           Thank you for shopping with SHOPSTACK.
-          Payment method: Cash on Delivery.
+          {placedOrderNumber ? ` Order #${placedOrderNumber}.` : ""}{" "}
+          Payment method: {PAYMENT_LABEL_MAP[paymentMethod] || "Cash on Delivery"}.
         </p>
-        <Link className="hero-btn" to="/">
-          Continue shopping
+        <Link className="hero-btn" to="/my-orders">
+          View my orders
         </Link>
       </main>
     );
@@ -476,24 +605,92 @@ export default function Checkout() {
 
           </div>
 
+          {/* COUPON SECTION */}
+          <div className="coupon-section" style={{ marginTop: "1rem", marginBottom: "1rem" }}>
+            <h2>Promo / Coupon Code</h2>
+            <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                placeholder="Enter coupon code (e.g. WELCOME10)"
+                disabled={Boolean(appliedCoupon)}
+                style={{ flex: 1 }}
+              />
+              {appliedCoupon ? (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleRemoveCoupon}
+                >
+                  Remove
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => handleApplyCoupon()}
+                  disabled={applyingCoupon}
+                >
+                  {applyingCoupon ? "Applying…" : "Apply"}
+                </button>
+              )}
+            </div>
+            {couponMessage && (
+              <p style={{ color: "green", fontSize: "0.9rem", marginTop: "0.4rem" }}>{couponMessage}</p>
+            )}
+            {couponError && (
+              <p style={{ color: "red", fontSize: "0.9rem", marginTop: "0.4rem" }}>{couponError}</p>
+            )}
+            {availableCoupons.length > 0 && !appliedCoupon && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.5rem" }}>
+                {availableCoupons.map((c) => (
+                  <button
+                    key={c.couponId || c.code}
+                    type="button"
+                    onClick={() => handleApplyCoupon(c.code)}
+                    style={{
+                      fontSize: "0.8rem",
+                      padding: "0.25rem 0.6rem",
+                      border: "1px dashed #6366f1",
+                      borderRadius: "4px",
+                      background: "transparent",
+                      cursor: "pointer",
+                    }}
+                    title={c.description || c.code}
+                  >
+                    {c.code}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* PAYMENT BUTTON */}
 
           <button
             className="btn-buy checkout-btn"
             type="submit"
+            disabled={loading}
           >
-            {paymentMethod === "cod"
+            {loading
+              ? "Placing order…"
+              : paymentMethod === "cod"
               ? `Place order · ₹${total.toLocaleString("en-IN")}`
               : paymentMethod === "qr"
               ? showQR
-                ? "QR Code Generated ✓"
+                ? `Confirm QR Payment & Place Order · ₹${total.toLocaleString("en-IN")}`
                 : "Generate Payment QR"
               : paymentMethod === "upi"
-              ? "Pay with UPI"
+              ? `Pay with UPI · ₹${total.toLocaleString("en-IN")}`
               : paymentMethod === "card"
-              ? "Continue with Card"
-              : "Continue with Net Banking"}
+              ? `Pay with Card · ₹${total.toLocaleString("en-IN")}`
+              : `Pay via Net Banking · ₹${total.toLocaleString("en-IN")}`}
           </button>
+
+          {apiError && (
+            <p style={{ color: "red", marginTop: "0.5rem" }}>{apiError}</p>
+          )}
 
          
 
@@ -515,6 +712,18 @@ export default function Checkout() {
           ))}
 
           <hr />
+
+          {discount > 0 && (
+            <div style={{ color: "green" }}>
+              <span>Coupon ({appliedCoupon?.code})</span>
+              <b>-₹{discount.toLocaleString("en-IN")}</b>
+            </div>
+          )}
+
+          <div>
+            <span>Tax (5%)</span>
+            <b>₹{tax.toLocaleString("en-IN")}</b>
+          </div>
 
           <div>
             <span>Shipping</span>
