@@ -1,3 +1,4 @@
+
 version: '3.8'
 
 services:
@@ -17,13 +18,13 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
 
   # ============================================================================
-  # ShopStack Spring Boot Backend Service (Member 3 & Integrated Modules)
+  # ShopStack Spring Boot Backend Service
   # ============================================================================
   backend:
     build:
