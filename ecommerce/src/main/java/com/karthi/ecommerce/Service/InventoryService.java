@@ -79,9 +79,10 @@ public class InventoryService {
             return newInv;
         });
 
-        int newQuantity = inventory.getQuantityOnHand() + dto.getQuantityDelta();
+        int currentOnHand = (inventory.getQuantityOnHand() != null) ? inventory.getQuantityOnHand() : 0;
+        int newQuantity = currentOnHand + dto.getQuantityDelta();
         if (newQuantity < 0) {
-            throw new IllegalArgumentException("Cannot reduce stock below 0. Current on hand: " + inventory.getQuantityOnHand());
+            throw new IllegalArgumentException("Cannot reduce stock below 0. Current on hand: " + currentOnHand);
         }
 
         inventory.setQuantityOnHand(newQuantity);
@@ -110,10 +111,11 @@ public class InventoryService {
         int remainingToReserve = quantity;
 
         for (Inventory inv : inventories) {
-            int availableInWarehouse = inv.getQuantityOnHand() - inv.getQuantityReserved();
+            int availableInWarehouse = inv.getAvailableQuantity();
             if (availableInWarehouse > 0) {
                 int reserveFromThis = Math.min(availableInWarehouse, remainingToReserve);
-                inv.setQuantityReserved(inv.getQuantityReserved() + reserveFromThis);
+                int currentReserved = (inv.getQuantityReserved() != null) ? inv.getQuantityReserved() : 0;
+                inv.setQuantityReserved(currentReserved + reserveFromThis);
                 inv.setUpdatedAt(OffsetDateTime.now());
                 inventoryRepository.save(inv);
 
@@ -142,9 +144,10 @@ public class InventoryService {
         int remainingToRelease = quantity;
 
         for (Inventory inv : inventories) {
-            if (inv.getQuantityReserved() > 0) {
-                int releaseFromThis = Math.min(inv.getQuantityReserved(), remainingToRelease);
-                inv.setQuantityReserved(inv.getQuantityReserved() - releaseFromThis);
+            int currentReserved = (inv.getQuantityReserved() != null) ? inv.getQuantityReserved() : 0;
+            if (currentReserved > 0) {
+                int releaseFromThis = Math.min(currentReserved, remainingToRelease);
+                inv.setQuantityReserved(currentReserved - releaseFromThis);
                 inv.setUpdatedAt(OffsetDateTime.now());
                 inventoryRepository.save(inv);
 

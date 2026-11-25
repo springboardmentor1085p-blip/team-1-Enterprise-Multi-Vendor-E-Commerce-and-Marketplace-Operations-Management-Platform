@@ -154,22 +154,41 @@ public class CartService {
         List<CartResponseDto.CartItemResponseDto> itemDtos = new ArrayList<>();
 
         for (CartItem ci : items) {
-            BigDecimal price = ci.getVariant().getPrice();
-            BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(ci.getQuantity()));
+            BigDecimal price = (ci.getVariant() != null && ci.getVariant().getPrice() != null)
+                    ? ci.getVariant().getPrice()
+                    : BigDecimal.ZERO;
+            int qty = (ci.getQuantity() != null) ? ci.getQuantity() : 0;
+            BigDecimal itemTotal = price.multiply(BigDecimal.valueOf(qty));
             grandTotal = grandTotal.add(itemTotal);
-            totalItemsCount += ci.getQuantity();
+            totalItemsCount += qty;
+
+            Long prodId = (ci.getVariant() != null && ci.getVariant().getProduct() != null)
+                    ? ci.getVariant().getProduct().getProductId()
+                    : null;
+            String prodName = (ci.getVariant() != null && ci.getVariant().getProduct() != null)
+                    ? ci.getVariant().getProduct().getName()
+                    : "Unknown";
+            Long vendorId = (ci.getVariant() != null && ci.getVariant().getProduct() != null && ci.getVariant().getProduct().getVendor() != null)
+                    ? ci.getVariant().getProduct().getVendor().getVendorId()
+                    : null;
+            String vendorName = (ci.getVariant() != null && ci.getVariant().getProduct() != null && ci.getVariant().getProduct().getVendor() != null)
+                    ? ci.getVariant().getProduct().getVendor().getBusinessName()
+                    : "N/A";
+            Long varId = (ci.getVariant() != null) ? ci.getVariant().getVariantId() : null;
+            String sku = (ci.getVariant() != null) ? ci.getVariant().getSku() : "";
+            String varName = (ci.getVariant() != null) ? ci.getVariant().getVariantName() : "";
 
             itemDtos.add(CartResponseDto.CartItemResponseDto.builder()
                     .cartItemId(ci.getCartItemId())
-                    .variantId(ci.getVariant().getVariantId())
-                    .sku(ci.getVariant().getSku())
-                    .variantName(ci.getVariant().getVariantName())
-                    .productId(ci.getVariant().getProduct().getProductId())
-                    .productName(ci.getVariant().getProduct().getName())
-                    .vendorId(ci.getVariant().getProduct().getVendor().getVendorId())
-                    .vendorBusinessName(ci.getVariant().getProduct().getVendor().getBusinessName())
+                    .variantId(varId)
+                    .sku(sku)
+                    .variantName(varName)
+                    .productId(prodId)
+                    .productName(prodName)
+                    .vendorId(vendorId)
+                    .vendorBusinessName(vendorName)
                     .unitPrice(price)
-                    .quantity(ci.getQuantity())
+                    .quantity(qty)
                     .itemTotal(itemTotal)
                     .build());
         }
