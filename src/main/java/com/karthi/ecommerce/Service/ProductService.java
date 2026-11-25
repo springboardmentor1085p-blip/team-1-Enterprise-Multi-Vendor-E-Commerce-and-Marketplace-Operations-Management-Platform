@@ -436,8 +436,8 @@ public class ProductService {
 
         return ProductResponseDto.builder()
                 .productId(p.getProductId())
-                .vendorId(p.getVendor().getVendorId())
-                .vendorBusinessName(p.getVendor().getBusinessName())
+                .vendorId(p.getVendor() != null ? p.getVendor().getVendorId() : null)
+                .vendorBusinessName(p.getVendor() != null ? p.getVendor().getBusinessName() : null)
                 .categoryId(p.getCategory() != null ? p.getCategory().getCategoryId() : null)
                 .categoryName(p.getCategory() != null ? p.getCategory().getName() : null)
                 .brandId(p.getBrand() != null ? p.getBrand().getBrandId() : null)
