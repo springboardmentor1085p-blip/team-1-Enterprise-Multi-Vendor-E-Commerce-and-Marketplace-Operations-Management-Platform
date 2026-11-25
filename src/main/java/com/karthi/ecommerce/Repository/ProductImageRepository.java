@@ -10,4 +10,6 @@ import com.karthi.ecommerce.Model.ProductImage;
 @Repository
 public interface ProductImageRepository extends JpaRepository<ProductImage, Long> {
     List<ProductImage> findByProduct_ProductIdOrderBySortOrderAsc(Long productId);
+    void deleteByProduct_ProductId(Long productId);
 }
+

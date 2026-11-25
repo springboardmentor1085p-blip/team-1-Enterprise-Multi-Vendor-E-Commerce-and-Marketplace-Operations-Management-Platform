@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.karthi.ecommerce.DTO.AuthResponse;
 import com.karthi.ecommerce.DTO.LoginRequest;
 import com.karthi.ecommerce.DTO.RegisterRequest;
+import com.karthi.ecommerce.DTO.SocialLoginRequest;
 import com.karthi.ecommerce.DTO.UserResponseDto;
 
 import jakarta.validation.Valid;
@@ -33,6 +34,11 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/social-login")
+    public ResponseEntity<AuthResponse> socialLogin(@Valid @RequestBody SocialLoginRequest request) {
+        return ResponseEntity.ok(authService.socialLogin(request));
     }
 
     @GetMapping("/me")

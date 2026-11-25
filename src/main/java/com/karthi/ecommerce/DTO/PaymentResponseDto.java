@@ -3,7 +3,7 @@ package com.karthi.ecommerce.DTO;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 
-import com.karthi.Enum.PaymentStatus;
+import com.karthi.ecommerce.Enum.PaymentStatus;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

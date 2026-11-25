@@ -268,29 +268,36 @@ public class VendorService {
         // Group by product name / variant product
         Map<String, VendorTopProductDto> productMap = new HashMap<>();
         for (OrderItem oi : items) {
-            String name = oi.getProductNameSnapshot();
+            String name = (oi.getProductNameSnapshot() != null && !oi.getProductNameSnapshot().isBlank())
+                    ? oi.getProductNameSnapshot()
+                    : "Unknown Product";
             Long prodId = (oi.getVariant() != null && oi.getVariant().getProduct() != null)
                     ? oi.getVariant().getProduct().getProductId()
                     : null;
+            int qty = oi.getQuantity() != null ? oi.getQuantity() : 0;
+            BigDecimal lineTotal = oi.getLineTotal() != null ? oi.getLineTotal() : BigDecimal.ZERO;
 
             productMap.compute(name, (k, v) -> {
                 if (v == null) {
                     return VendorTopProductDto.builder()
                             .productId(prodId)
                             .productName(name)
-                            .totalQuantitySold(oi.getQuantity())
-                            .totalRevenue(oi.getLineTotal())
+                            .totalQuantitySold(qty)
+                            .totalRevenue(lineTotal)
                             .build();
                 } else {
-                    v.setTotalQuantitySold(v.getTotalQuantitySold() + oi.getQuantity());
-                    v.setTotalRevenue(v.getTotalRevenue().add(oi.getLineTotal()));
+                    v.setTotalQuantitySold(v.getTotalQuantitySold() + qty);
+                    BigDecimal prevRevenue = v.getTotalRevenue() != null ? v.getTotalRevenue() : BigDecimal.ZERO;
+                    v.setTotalRevenue(prevRevenue.add(lineTotal));
                     return v;
                 }
             });
         }
 
         return productMap.values().stream()
-                .sorted(Comparator.comparing(VendorTopProductDto::getTotalRevenue).reversed())
+                .sorted(Comparator.comparing(
+                        (VendorTopProductDto dto) -> dto.getTotalRevenue() != null ? dto.getTotalRevenue() : BigDecimal.ZERO,
+                        Comparator.reverseOrder()))
                 .limit(Math.max(1, limit))
                 .collect(Collectors.toList());
     }
@@ -301,15 +308,26 @@ public class VendorService {
         List<Inventory> lowStock = inventoryRepository.findLowStockInventoriesByVendor(vendor.getVendorId());
 
         return lowStock.stream().map(inv -> {
-            int available = inv.getQuantityOnHand() - inv.getQuantityReserved();
+            int available = inv.getAvailableQuantity();
+            Long productId = (inv.getVariant() != null && inv.getVariant().getProduct() != null)
+                    ? inv.getVariant().getProduct().getProductId()
+                    : null;
+            String productName = (inv.getVariant() != null && inv.getVariant().getProduct() != null)
+                    ? inv.getVariant().getProduct().getName()
+                    : "Unknown";
+            Long variantId = inv.getVariant() != null ? inv.getVariant().getVariantId() : null;
+            String sku = inv.getVariant() != null ? inv.getVariant().getSku() : "";
+            String variantName = inv.getVariant() != null ? inv.getVariant().getVariantName() : "";
+            int reorder = inv.getReorderLevel() != null ? inv.getReorderLevel() : 5;
+
             return VendorLowStockAlertDto.builder()
-                    .productId(inv.getVariant().getProduct().getProductId())
-                    .productName(inv.getVariant().getProduct().getName())
-                    .variantId(inv.getVariant().getVariantId())
-                    .sku(inv.getVariant().getSku())
-                    .variantName(inv.getVariant().getVariantName())
+                    .productId(productId)
+                    .productName(productName)
+                    .variantId(variantId)
+                    .sku(sku)
+                    .variantName(variantName)
                     .availableStock(available)
-                    .reorderLevel(inv.getReorderLevel())
+                    .reorderLevel(reorder)
                     .build();
         }).collect(Collectors.toList());
     }
@@ -323,10 +341,11 @@ public class VendorService {
 
         return orderItemRepository.findByVendor_VendorIdOrderByOrder_PlacedAtDesc(vendor.getVendorId()).stream()
                 .map(oi -> {
-                    BigDecimal itemCommission = oi.getLineTotal()
+                    BigDecimal lineTotal = oi.getLineTotal() != null ? oi.getLineTotal() : BigDecimal.ZERO;
+                    BigDecimal itemCommission = lineTotal
                             .multiply(commissionRate)
                             .divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-                    BigDecimal itemPayout = oi.getLineTotal().subtract(itemCommission);
+                    BigDecimal itemPayout = lineTotal.subtract(itemCommission);
 
                     return VendorSaleItemDto.builder()
                             .orderItemId(oi.getOrderItemId())
@@ -335,9 +354,9 @@ public class VendorService {
                             .orderStatus(oi.getOrder() != null && oi.getOrder().getStatus() != null ? oi.getOrder().getStatus().name() : "PENDING")
                             .productName(oi.getProductNameSnapshot())
                             .sku(oi.getSkuSnapshot())
-                            .quantity(oi.getQuantity())
+                            .quantity(oi.getQuantity() != null ? oi.getQuantity() : 0)
                             .unitPrice(oi.getUnitPrice())
-                            .lineTotal(oi.getLineTotal())
+                            .lineTotal(lineTotal)
                             .commissionRate(commissionRate)
                             .commissionAmount(itemCommission)
                             .vendorPayout(itemPayout)

@@ -2,7 +2,7 @@ package com.karthi.ecommerce.Model;
 
 import java.time.OffsetDateTime;
 
-import com.karthi.Enum.MovementType;
+import com.karthi.ecommerce.Enum.MovementType;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
