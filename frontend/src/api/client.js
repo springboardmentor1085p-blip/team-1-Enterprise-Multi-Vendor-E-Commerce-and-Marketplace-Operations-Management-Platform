@@ -9,30 +9,17 @@ export async function apiRequest(endpoint, options = {}) {
     ...options.headers,
   };
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), options.timeout || 12000);
+  const response = await fetch(`${API_BASE}${endpoint}`, {
+    ...options,
+    headers,
+  });
 
-  try {
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      ...options,
-      headers,
-      signal: options.signal || controller.signal,
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || errorData.error || `HTTP error ${response.status}`);
-    }
-
-    return response.status === 204 ? null : response.json();
-  } catch (err) {
-    if (err.name === "AbortError") {
-      throw new Error("Request timed out. Please check your connection and server status.");
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeoutId);
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(errorData.message || errorData.error || `HTTP error ${response.status}`);
   }
+
+  return response.status === 204 ? null : response.json();
 }
 
 // 1. Authentication
@@ -62,11 +49,12 @@ export async function loginWithBackend(email, password) {
 }
 
 export async function socialLoginWithBackend(firebaseUser) {
-  const idToken = await firebaseUser.getIdToken(true);
+  const email = firebaseUser.email?.toLowerCase();
+  const fullName = firebaseUser.displayName || "Google User";
 
   const data = await apiRequest("/auth/social-login", {
     method: "POST",
-    body: JSON.stringify({ idToken }),
+    body: JSON.stringify({ email, fullName, provider: "google" }),
   });
   // Backend returns "token" field (not "jwtToken")
   const jwt = data?.token || data?.jwtToken;
@@ -95,71 +83,55 @@ export async function getBrands() {
   return apiRequest("/brands");
 }
 
-// 3. Vendor Product & Order Management
-export async function getVendorProducts() {
-  return apiRequest("/vendor/products");
-}
-
-export async function getVendorOrders() {
-  return apiRequest("/vendor/orders");
-}
-
+// 3. Vendor Product Management
 export async function createBackendProduct(payload) {
-  return apiRequest("/vendor/products", {
+  return apiRequest("/products", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
 export async function updateBackendProduct(id, payload) {
-  return apiRequest(`/vendor/products/${id}`, {
+  return apiRequest(`/products/${id}`, {
     method: "PUT",
     body: JSON.stringify(payload),
   });
 }
 
 export async function deleteBackendProduct(id) {
-  return apiRequest(`/vendor/products/${id}`, {
+  return apiRequest(`/products/${id}`, {
     method: "DELETE",
   });
 }
 
 // 4. Admin Management
 export async function updateProductStatus(id, status) {
-  return apiRequest(`/admin/products/${id}/status`, {
+  return apiRequest(`/products/${id}/status`, {
     method: "PATCH",
-    body: JSON.stringify({ status: status.toUpperCase(), notes: "Reviewed in admin catalog" }),
+    body: JSON.stringify({ status }),
   });
 }
 
-export async function getAdminProducts() {
-  return apiRequest("/admin/products");
-}
-
 export async function getVendors() {
-  return apiRequest("/admin/vendors");
-}
-
-export async function getUsers() {
-  return apiRequest("/users");
+  return apiRequest("/vendors");
 }
 
 export async function updateVendorStatus(vendorId, status) {
-  return apiRequest(`/admin/vendors/${vendorId}/status`, {
-    method: "PATCH",
+  return apiRequest(`/vendors/${vendorId}/status`, {
+    method: "PUT",
     body: JSON.stringify({ status }),
   });
 }
 
 // 5. Vendor Analytics
 export async function getVendorAnalytics(vendorId) {
-  return apiRequest("/vendor/analytics/overview");
+  return apiRequest(`/vendors/${vendorId}/analytics`);
 }
 
 export async function getVendorTopProducts(vendorId, limit = 5) {
-  return apiRequest(`/vendor/analytics/top-products?limit=${limit}`);
+  return apiRequest(`/vendors/${vendorId}/analytics/top-products?limit=${limit}`);
 }
 
 export async function getVendorLowStock(vendorId, threshold = 5) {
-  return apiRequest(`/vendor/analytics/low-stock?threshold=${threshold}`);
+  return apiRequest(`/vendors/${vendorId}/analytics/low-stock?threshold=${threshold}`);
 }

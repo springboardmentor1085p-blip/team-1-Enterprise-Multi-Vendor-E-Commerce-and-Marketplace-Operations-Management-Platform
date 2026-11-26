@@ -1,5 +1,5 @@
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   Search,
   Leaf,
@@ -9,140 +9,76 @@ import {
   Heart
 } from "lucide-react";
 
+import { products as staticProducts } from "../../data/products";
 import WishlistButton from "../../components/WishlistButton";
 import ProductFilters from "../../components/ProductFilters";
 import ProductCard from "../../components/ProductCard";
 import { getProducts } from "../../api/client";
-import { products as referenceProducts } from "../../data/products";
 
-const referenceProductByName = new Map(referenceProducts.map((product) => [product.name.trim().toLocaleLowerCase(), product]));
-
-const CATALOG_PAGE_SIZE = 24;
 
 
 export default function Home() {
-  const [vendorProducts, setVendorProducts] = useState([]);
-  const [search, setSearch] = useState("");
-  const [catalogPage, setCatalogPage] = useState(0);
-  const [hasMoreProducts, setHasMoreProducts] = useState(false);
-  const [loadingProducts, setLoadingProducts] = useState(true);
-  const [catalogError, setCatalogError] = useState("");
-  const productRequestId = useRef(0);
-
-  const loadProducts = useCallback(async (page = 0, append = false, keyword = "") => {
-      const requestId = ++productRequestId.current;
-      setLoadingProducts(true);
-      try {
-        const backendResult = await getProducts({
-          page,
-          size: CATALOG_PAGE_SIZE,
-          sort: "createdAt,desc",
-          ...(keyword.trim() ? { keyword: keyword.trim() } : {})
-        });
-        if (requestId !== productRequestId.current) return;
-        const items = backendResult?.content || (Array.isArray(backendResult) ? backendResult : []);
-        const mapped = items.map(p => {
-          const activeVariants = (p.variants || []).filter((item) => item.active !== false);
-          const variant = activeVariants.find((item) => Number(item?.availableStock ?? item?.stockQuantity ?? 0) > 0)
-            || activeVariants[0]
-            || p.variants?.[0];
-          const referenceProduct = referenceProductByName.get(p.name?.trim().toLocaleLowerCase());
-          return {
-            id: String(p.id || p.productId),
-            backendProductId: p.productId || p.id,
-            variantId: variant?.variantId,
-            name: p.name,
-            category: p.categoryName || "Electronics",
-            price: variant?.price || p.basePrice || p.price || 99,
-            oldPrice: referenceProduct?.oldPrice,
-            stock: variant?.availableStock ?? variant?.stockQuantity ?? 0,
-            image: p.imageUrls?.[0] || p.image || "https://images.unsplash.com/photo-1505740420928-5e560c06d30e",
-            description: p.description,
-            approved: true,
-            rating: p.averageRating > 0 ? p.averageRating : referenceProduct?.rating || 4.5,
-            tag: referenceProduct?.tag,
-            reviewsCount: p.reviewCount || 0,
-            createdAt: p.createdAt
-          };
-        });
-        setVendorProducts((previous) => {
-          if (!append) return mapped;
-          const existingIds = new Set(previous.map((product) => product.id));
-          return [...previous, ...mapped.filter((product) => !existingIds.has(product.id))];
-        });
-        setCatalogPage(page);
-        setHasMoreProducts(
-          Boolean(
-            backendResult?.hasNext ??
-            (backendResult?.totalPages != null && page + 1 < backendResult.totalPages)
-          )
-        );
-        setCatalogError("");
-      } catch (backendErr) {
-        if (requestId !== productRequestId.current) return;
-        console.warn("Unable to load marketplace products:", backendErr);
-        setCatalogError("Products could not be loaded. Please try again.");
-        if (append) return;
-
-        try {
-          const saved = JSON.parse(localStorage.getItem("products") || "[]");
-
-          setVendorProducts(
-            Array.isArray(saved)
-              ? saved.filter(product => product.approved === true)
-              : []
-          );
-          setHasMoreProducts(false);
-        } catch (error) {
-          console.error("Unable to load saved products:", error);
-          setVendorProducts([]);
-        }
-      } finally {
-        if (requestId === productRequestId.current) setLoadingProducts(false);
-      }
-  }, []);
+    const [vendorProducts, setVendorProducts] = useState([]);
+    const [backendAvailable, setBackendAvailable] = useState(false);
 
   useEffect(() => {
-    let timer;
-    const reloadProducts = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => loadProducts(0, false, search), search.trim() ? 250 : 0);
-    };
-    reloadProducts();
+   
+const loadProducts = async () => {
+  // Check backend connection, but don't display backend test products
+  try {
+    await getProducts();
+    setBackendAvailable(true);
+  } catch (backendErr) {
+    setBackendAvailable(false);
+    console.warn("Backend connection check:", backendErr);
+  }
+
+  // Preserve existing approved frontend vendor products
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem("products") || "[]"
+    );
+
+    setVendorProducts(
+      Array.isArray(saved)
+        ? saved.filter((product) => product.approved === true)
+        : []
+    );
+  } catch (error) {
+    console.error("Unable to load vendor products:", error);
+    setVendorProducts([]);
+  }
+};
+
+
+    loadProducts();
 
     window.addEventListener(
       "shopstack-products-updated",
-      reloadProducts
+      loadProducts
     );
 
-    window.addEventListener("storage", reloadProducts);
+    window.addEventListener("storage", loadProducts);
 
     return () => {
-      productRequestId.current += 1;
-      clearTimeout(timer);
       window.removeEventListener(
         "shopstack-products-updated",
-        reloadProducts
+        loadProducts
       );
 
-      window.removeEventListener("storage", reloadProducts);
+      window.removeEventListener("storage", loadProducts);
     };
-  }, [loadProducts, search]);
+  }, []);
 
-  const loadMoreProducts = () => {
-    if (!loadingProducts && hasMoreProducts) {
-      loadProducts(catalogPage + 1, true, search);
-    }
-  };
-
-  const allProducts = useMemo(() => {
-    return vendorProducts;
-  }, [vendorProducts]);
+ const allProducts = useMemo(() => {
+  return [...staticProducts, ...vendorProducts];
+}, [vendorProducts]);
 
   const categories = [
     "All",
     ...new Set(allProducts.map(p => p.category).filter(Boolean))
   ];
+  const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
 
   // Advanced filter states
@@ -358,27 +294,15 @@ let result = allProducts.filter((p) =>
 
             </div>
 
-          ) : loadingProducts ? (
-            <div className="empty-state">Loading products…</div>
           ) : (
 
             <div className="empty-state">
-              {catalogError || "No products match your search."}
+              No products match your search.
             </div>
 
           )}
 
         </div>
-        {hasMoreProducts && (
-          <div className="catalog-load-more">
-            <button type="button" className="hero-btn" onClick={loadMoreProducts} disabled={loadingProducts}>
-              {loadingProducts ? "Loading…" : "Load more products"}
-            </button>
-          </div>
-        )}
-        {catalogError && vendorProducts.length > 0 && (
-          <p className="catalog-error" role="status">{catalogError}</p>
-        )}
 
       </section>
 
