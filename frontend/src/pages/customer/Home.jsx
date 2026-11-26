@@ -13,29 +13,43 @@ import { products as staticProducts } from "../../data/products";
 import WishlistButton from "../../components/WishlistButton";
 import ProductFilters from "../../components/ProductFilters";
 import ProductCard from "../../components/ProductCard";
+import { getProducts } from "../../api/client";
 
 
 
 export default function Home() {
     const [vendorProducts, setVendorProducts] = useState([]);
+    const [backendAvailable, setBackendAvailable] = useState(false);
 
   useEffect(() => {
-    const loadProducts = () => {
-      try {
-        const saved = JSON.parse(
-          localStorage.getItem("products") || "[]"
-        );
+   
+const loadProducts = async () => {
+  // Check backend connection, but don't display backend test products
+  try {
+    await getProducts();
+    setBackendAvailable(true);
+  } catch (backendErr) {
+    setBackendAvailable(false);
+    console.warn("Backend connection check:", backendErr);
+  }
 
-        setVendorProducts(
-          Array.isArray(saved)
-            ? saved.filter(product => product.approved === true)
-            : []
-        );
-      } catch (error) {
-        console.error("Unable to load vendor products:", error);
-        setVendorProducts([]);
-      }
-    };
+  // Preserve existing approved frontend vendor products
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem("products") || "[]"
+    );
+
+    setVendorProducts(
+      Array.isArray(saved)
+        ? saved.filter((product) => product.approved === true)
+        : []
+    );
+  } catch (error) {
+    console.error("Unable to load vendor products:", error);
+    setVendorProducts([]);
+  }
+};
+
 
     loadProducts();
 
@@ -56,12 +70,9 @@ export default function Home() {
     };
   }, []);
 
-  const allProducts = useMemo(() => {
-    return [
-      ...staticProducts,
-      ...vendorProducts
-    ];
-  }, [vendorProducts]);
+ const allProducts = useMemo(() => {
+  return [...staticProducts, ...vendorProducts];
+}, [vendorProducts]);
 
   const categories = [
     "All",

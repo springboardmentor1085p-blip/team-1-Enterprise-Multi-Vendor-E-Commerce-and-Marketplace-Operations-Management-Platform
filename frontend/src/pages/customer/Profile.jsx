@@ -1,20 +1,24 @@
 
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { profileApi } from "../../api/api";
 function Profile() {
   const [isEditing, setIsEditing] = useState(false);
-const navigate = useNavigate();
-const [message, setMessage] = useState("");
+  const navigate = useNavigate();
+  const [message, setMessage] = useState("");
+
   const [profile, setProfile] = useState(() => {
     const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
+    const savedProfile = JSON.parse(
+      localStorage.getItem("customerProfile") || "{}"
+    );
 
     return {
-      name: savedUser.name || "",
-      email: savedUser.email || "",
-      phone: savedUser.phone || "",
+      name: savedProfile.name || savedUser.name || "",
+      email: savedProfile.email || savedUser.email || "",
+      phone: savedProfile.phone || savedUser.phone || "",
     };
   });
-
 
   const [formData, setFormData] = useState(profile);
 
@@ -27,33 +31,41 @@ const [message, setMessage] = useState("");
 
   const handleEdit = () => {
     setFormData(profile);
+    setMessage("");
     setIsEditing(true);
   };
 
-  
-const handleSave = () => {
-  const isFirstTime = !localStorage.getItem("customerProfile");
+  const handleSave = async () => {
+    try {
+      await profileApi.updateProfile(formData);
 
-  setProfile(formData);
+      setProfile(formData);
 
-  localStorage.setItem(
-    "customerProfile",
-    JSON.stringify(formData)
-  );
+      localStorage.setItem(
+        "customerProfile",
+        JSON.stringify(formData)
+      );
 
-  setMessage(
-    isFirstTime
-      ? "Profile created successfully!"
-      : "Profile updated successfully!"
-  );
+      localStorage.setItem(
+        "user",
+        JSON.stringify(formData)
+      );
 
-  setTimeout(() => {
-    navigate("/");
-  }, 1500);
-};
+      setIsEditing(false);
+      setMessage("Profile updated successfully!");
+
+      setTimeout(() => {
+        navigate("/");
+      }, 1500);
+    } catch (error) {
+      console.error("Backend profile update failed:", error);
+      setMessage("Profile update failed. Please try again.");
+    }
+  };
 
   const handleCancel = () => {
     setFormData(profile);
+    setMessage("");
     setIsEditing(false);
   };
 
@@ -72,11 +84,12 @@ const handleSave = () => {
           <p>Manage your personal information</p>
         </div>
 
-           {message && (
+        {message && (
           <div className="success-message">
             {message}
           </div>
-        )}                
+        )}
+
         <div className="profile-details">
 
           <div className="profile-field">
@@ -129,16 +142,25 @@ const handleSave = () => {
         <div className="profile-actions">
           {isEditing ? (
             <>
-              <button className="save-btn" onClick={handleSave}>
+              <button
+                className="save-btn"
+                onClick={handleSave}
+              >
                 Save Changes
               </button>
 
-              <button className="cancel-btn" onClick={handleCancel}>
+              <button
+                className="cancel-btn"
+                onClick={handleCancel}
+              >
                 Cancel
               </button>
             </>
           ) : (
-            <button className="edit-btn" onClick={handleEdit}>
+            <button
+              className="edit-btn"
+              onClick={handleEdit}
+            >
               Edit Profile
             </button>
           )}
