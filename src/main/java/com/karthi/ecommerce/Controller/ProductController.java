@@ -146,9 +146,10 @@ public class ProductController {
 
     @GetMapping("/products/{id}")
     public ResponseEntity<ProductResponseDto> getProductById(@PathVariable Long id) {
-        return ResponseEntity.ok(productService.getProductById(id));
+        return ResponseEntity.ok(productService.getApprovedProductById(id));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/products/{id}/rating")
     public ResponseEntity<ProductResponseDto> updateProductRating(
             @PathVariable Long id,

@@ -374,6 +374,12 @@ public class OrderService {
                 .collect(Collectors.toList());
     }
 
+    public List<OrderResponseDto> getAllOrders() {
+        return orderRepository.findAll(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "placedAt")).stream()
+                .map(this::mapToDto)
+                .collect(Collectors.toList());
+    }
+
     public OrderResponseDto getOrderById(Long orderId, Long userId) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
@@ -386,7 +392,14 @@ public class OrderService {
     public OrderResponseDto getOrderByOrderNumber(String orderNumber) {
         Order order = orderRepository.findByOrderNumber(orderNumber)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderNumber));
-        return mapToDto(order);
+        OrderResponseDto full = mapToDto(order);
+        return OrderResponseDto.builder()
+                .orderId(full.getOrderId())
+                .orderNumber(full.getOrderNumber())
+                .status(full.getStatus())
+                .placedAt(full.getPlacedAt())
+                .paymentStatus(full.getPaymentStatus())
+                .build();
     }
 
     public OrderResponseDto mapToDto(Order o) {

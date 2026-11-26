@@ -1,36 +1,50 @@
 // ─────────────────────────────────────────────────────────────
 // Central API helper – all backend calls go through here.
-// Base URL is read from .env.local → VITE_API_BASE (must start with VITE_ for Vite)
-// Example: VITE_API_BASE=http://localhost:8080
+// Set VITE_API_BASE only when bypassing the Vite /api proxy.
 // ─────────────────────────────────────────────────────────────
 
-const API_BASE = import.meta.env.VITE_API_BASE || "http://localhost:8080";
+import { auth } from "../lib/firebase";
+
+const API_BASE = import.meta.env.VITE_API_BASE || "";
 
 /**
  * Generic fetch wrapper.
- * Attaches Firebase ID token if user is signed in.
+ * Attaches Spring Boot JWT (exchanging Firebase ID token if needed).
  */
-async function getAuthHeader() {
-  const jwt = localStorage.getItem("token");
-  if (jwt) {
-    return { Authorization: `Bearer ${jwt}` };
-  }
+async function exchangeFirebaseForBackendJwt() {
   try {
-    const { auth } = await import("../lib/firebase");
-    const user = auth.currentUser;
-    if (user) {
-      const token = await user.getIdToken();
-      return { Authorization: `Bearer ${token}` };
+    const user = auth?.currentUser;
+    if (!user) return null;
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${API_BASE}/api/auth/social-login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ idToken }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const jwt = data?.token || data?.jwtToken;
+    if (jwt) {
+      localStorage.setItem("token", jwt);
+      return jwt;
     }
   } catch {
-    // Firebase not ready – continue without auth header
+    // Backend unavailable or social-login failed
   }
-  return {};
+  return null;
+}
+
+async function getAuthHeader() {
+  let jwt = localStorage.getItem("token");
+  if (!jwt) {
+    jwt = await exchangeFirebaseForBackendJwt();
+  }
+  return jwt ? { Authorization: `Bearer ${jwt}` } : {};
 }
 
 export async function apiFetch(endpoint, options = {}) {
   const authHeader = await getAuthHeader();
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  let response = await fetch(`${API_BASE}${endpoint}`, {
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
@@ -39,6 +53,21 @@ export async function apiFetch(endpoint, options = {}) {
     },
     ...options,
   });
+
+  if ((response.status === 401 || response.status === 403) && !endpoint.startsWith("/api/auth/")) {
+    const refreshedJwt = await exchangeFirebaseForBackendJwt();
+    if (refreshedJwt) {
+      response = await fetch(`${API_BASE}${endpoint}`, {
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${refreshedJwt}`,
+          ...(options.headers || {}),
+        },
+        ...options,
+      });
+    }
+  }
 
   if (!response.ok) {
     const err = await response.text().catch(() => response.statusText);
@@ -53,10 +82,11 @@ export async function apiFetch(endpoint, options = {}) {
 // ─── Cart API ────────────────────────────────────────
 export const cartApi = {
   getCart: () => apiFetch("/api/cart"),
-  addItem: (variantId, quantity = 1) =>
+  // Keep the public contract used by the repository's Main branch.
+  addItem: (productId, quantity = 1) =>
     apiFetch("/api/cart/items", {
       method: "POST",
-      body: JSON.stringify({ variantId, quantity }),
+      body: JSON.stringify({ productId, quantity }),
     }),
   updateItem: (itemId, quantity) =>
     apiFetch(`/api/cart/items/${itemId}`, {
@@ -70,6 +100,7 @@ export const cartApi = {
 // ─── Order API ───────────────────────────────────────
 export const orderApi = {
   getMyOrders: () => apiFetch("/api/orders"),
+  getAdminOrders: () => apiFetch("/api/orders/admin"),
   getOrder: (id) => apiFetch(`/api/orders/${id}`),
   placeOrder: (payload) =>
     apiFetch("/api/orders/checkout", {
@@ -96,6 +127,10 @@ export const addressApi = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  deleteAddress: (id) =>
+    apiFetch(`/api/addresses/${id}`, {
+      method: "DELETE",
+    }),
 };
 
 // ─── Payment API ────────────────────────────────────
@@ -107,6 +142,14 @@ export const paymentApi = {
     }),
   getOrderPayments: (orderId) => apiFetch(`/api/payments/order/${orderId}`),
   verifyPayment: (reference) => apiFetch(`/api/payments/verify/${reference}`),
+};
+
+export const refundApi = {
+  getForOrder: (orderId) => apiFetch(`/api/refunds/order/${orderId}`),
+  request: (payload) => apiFetch("/api/refunds", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  }),
 };
 
 // ─── Coupon API ─────────────────────────────────────
@@ -125,4 +168,14 @@ export const couponApi = {
     }),
   toggleCoupon: (couponId) =>
     apiFetch(`/api/coupons/${couponId}/toggle`, { method: "PATCH" }),
+};
+
+// ─── Profile API ────────────────────────────────────
+export const profileApi = {
+  getProfile: () => apiFetch("/api/users/profile"),
+  updateProfile: (payload) =>
+    apiFetch("/api/users/profile", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
 };

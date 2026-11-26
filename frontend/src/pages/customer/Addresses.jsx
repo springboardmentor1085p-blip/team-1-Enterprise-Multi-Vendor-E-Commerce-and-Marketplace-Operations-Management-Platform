@@ -1,6 +1,7 @@
 
 import React, { useState } from "react";
 import { useShop } from "../../context/ShopContext";
+import { addressApi } from "../../api/api";
 import "../../styles.css";
 
 const blank = {
@@ -15,7 +16,7 @@ const blank = {
 };
 
 export default function Addresses() {
-  const { addresses, setAddresses } = useShop();
+  const { addresses, setAddresses, fetchAddresses } = useShop();
 
   const [form, setForm] = useState(blank);
   const [editing, setEditing] = useState(null);
@@ -27,8 +28,33 @@ export default function Addresses() {
     });
   };
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault();
+
+    try {
+      const payload = {
+        recipientName: form.name.trim() || "Customer",
+        phone: form.phone.trim() || "9999999999",
+        addressLine: form.line.trim(),
+        city: form.city.trim(),
+        region: form.state.trim() || "State",
+        postalCode: form.pincode.trim(),
+        countryCode: "IN",
+        isDefault: form.isDefault || addresses.length === 0,
+      };
+
+      if (localStorage.getItem("token")) {
+        const res = await addressApi.createAddress(payload);
+        if (res?.addressId && fetchAddresses) {
+          await fetchAddresses();
+          setForm(blank);
+          setEditing(null);
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn("Backend address save failed, using local update:", err.message);
+    }
 
     if (editing) {
       setAddresses((a) =>
@@ -56,10 +82,16 @@ export default function Addresses() {
     setEditing(address.id);
   };
 
-  const remove = (id) => {
-    if (window.confirm("Delete this address?")) {
-      setAddresses((a) => a.filter((x) => x.id !== id));
+  const remove = async (id) => {
+    if (!window.confirm("Delete this address?")) return;
+    try {
+      if (localStorage.getItem("token") && typeof id === "number" && id < 1000000000) {
+        await addressApi.deleteAddress(id);
+      }
+    } catch (err) {
+      console.warn("Backend delete address failed:", err.message);
     }
+    setAddresses((a) => a.filter((x) => x.id !== id));
   };
 
   const makeDefault = (id) => {

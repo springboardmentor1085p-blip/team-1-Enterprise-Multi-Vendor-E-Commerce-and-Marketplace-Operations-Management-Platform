@@ -14,6 +14,7 @@ import com.karthi.ecommerce.DTO.UpdateCartItemRequest;
 import com.karthi.ecommerce.Model.Cart;
 import com.karthi.ecommerce.Model.CartItem;
 import com.karthi.ecommerce.Model.ProductVariant;
+import com.karthi.ecommerce.Enum.ProductStatus;
 import com.karthi.ecommerce.Model.User;
 import com.karthi.ecommerce.Repository.CartItemRepository;
 import com.karthi.ecommerce.Repository.CartRepository;
@@ -56,9 +57,37 @@ public class CartService {
 
     @Transactional
     public CartResponseDto addToCart(Long userId, AddToCartRequest request) {
+        if (request.getQuantity() == null || request.getQuantity() < 1) {
+            throw new IllegalArgumentException("Quantity must be at least 1");
+        }
+        ProductVariant variant;
+        if (request.getProductId() != null) {
+            List<ProductVariant> activeVariants = variantRepository.findByProduct_ProductId(request.getProductId()).stream()
+                    .filter(ProductVariant::isActive)
+                    .toList();
+            if (activeVariants.isEmpty()) {
+                throw new IllegalArgumentException("This product has no active variant");
+            }
+            variant = activeVariants.stream()
+                    .filter(v -> {
+                        Long stock = inventoryRepository.getTotalAvailableQuantityForVariant(v.getVariantId());
+                        return stock != null && stock >= request.getQuantity();
+                    })
+                    .findFirst()
+                    .orElse(activeVariants.get(0));
+            if (variant.getProduct().getStatus() != ProductStatus.APPROVED) {
+                throw new IllegalArgumentException("This product is not approved for sale");
+            }
+        } else if (request.getVariantId() != null) {
+            variant = variantRepository.findById(request.getVariantId())
+                    .orElseThrow(() -> new IllegalArgumentException("Variant not found: " + request.getVariantId()));
+            if (variant.getProduct() != null && variant.getProduct().getStatus() != ProductStatus.APPROVED) {
+                throw new IllegalArgumentException("This product is not approved for sale");
+            }
+        } else {
+            throw new IllegalArgumentException("Product ID is required");
+        }
         Cart cart = getOrCreateCart(userId);
-        ProductVariant variant = variantRepository.findById(request.getVariantId())
-                .orElseThrow(() -> new IllegalArgumentException("Variant not found: " + request.getVariantId()));
 
         if (!variant.isActive()) {
             throw new IllegalArgumentException("This product variant is currently inactive");

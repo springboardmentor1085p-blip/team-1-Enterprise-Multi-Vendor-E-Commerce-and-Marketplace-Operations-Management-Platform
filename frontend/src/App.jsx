@@ -35,6 +35,7 @@ import Notifications from "./pages/customer/Notifications";
 import { ShopProvider } from "./context/ShopContext";
 
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminLayout from "./pages/admin/AdminLayout";
 import ManageVendors from "./pages/admin/ManageVendors";
 import ManageCustomers from "./pages/admin/ManageCustomers";
 import AdminManageProducts from "./pages/admin/ManageProducts";
@@ -55,6 +56,8 @@ function App() {
   const location = useLocation();
 
   const isVendorPage = location.pathname.startsWith("/vendor");
+  const isAdminPage = location.pathname.startsWith("/admin");
+  const isAuthPage = location.pathname === "/login" || location.pathname === "/register";
   return (
 
     <AuthProvider>
@@ -64,7 +67,7 @@ function App() {
           <ShopProvider>
 
 {/* Show customer navbar only on non-vendor pages */}
-{!isVendorPage && (
+{!isVendorPage && !isAdminPage && !isAuthPage && (
   <div className="store-navbar">
     <Navbar />
   </div>
@@ -79,6 +82,16 @@ function App() {
               <Route
                 path="/"
                 element={<RoleHomeRedirect />}
+              />
+
+              {/* Public / Multi-role Storefront ("Visit Store" from Admin/Vendor) */}
+              <Route
+                path="/store"
+                element={
+                  <RoleBasedRoute allowedRoles={["customer", "vendor", "admin"]}>
+                    <Home />
+                  </RoleBasedRoute>
+                }
               />
 
               {/* Public product page */}
@@ -132,7 +145,7 @@ function App() {
               <Route
                 path="/notifications"
                 element={
-                  <RoleBasedRoute allowedRoles={["customer"]}>
+                  <RoleBasedRoute allowedRoles={["customer", "vendor", "admin"]}>
                     <Notifications />
                   </RoleBasedRoute>
                 }
@@ -272,7 +285,7 @@ function App() {
                 path="/admin/dashboard"
                 element={
                   <RoleBasedRoute allowedRoles={["admin"]}>
-                    <AdminDashboard />
+                    <AdminLayout><AdminDashboard /></AdminLayout>
                   </RoleBasedRoute>
                 }
               />
@@ -281,7 +294,7 @@ function App() {
                 path="/admin/vendors"
                 element={
                   <RoleBasedRoute allowedRoles={["admin"]}>
-                    <ManageVendors />
+                    <AdminLayout><ManageVendors /></AdminLayout>
                   </RoleBasedRoute>
                 }
               />
@@ -290,7 +303,7 @@ function App() {
                 path="/admin/customers"
                 element={
                   <RoleBasedRoute allowedRoles={["admin"]}>
-                    <ManageCustomers />
+                    <AdminLayout><ManageCustomers /></AdminLayout>
                   </RoleBasedRoute>
                 }
               />
@@ -299,7 +312,7 @@ function App() {
   path="/admin/products"
   element={
     <RoleBasedRoute allowedRoles={["admin"]}>
-      <AdminManageProducts />
+      <AdminLayout><AdminManageProducts /></AdminLayout>
     </RoleBasedRoute>
   }
 />
@@ -308,7 +321,7 @@ function App() {
                 path="/admin/orders"
                 element={
                   <RoleBasedRoute allowedRoles={["admin"]}>
-                    <AdminOrders />
+                    <AdminLayout><AdminOrders /></AdminLayout>
                   </RoleBasedRoute>
                 }
               />
@@ -327,7 +340,7 @@ function App() {
 
             </Routes>
 
-            <CustomerSupport />
+            {!isAuthPage && <CustomerSupport />}
 
           </ShopProvider>
            </CompareProvider>

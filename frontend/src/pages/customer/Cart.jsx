@@ -17,7 +17,8 @@ export default function Cart() {
     cart,
     updateQuantity,
     removeFromCart,
-    subtotal
+    subtotal,
+    cartError
   } = useCart();
 
   const navigate = useNavigate();
@@ -48,6 +49,8 @@ export default function Cart() {
         <span className="eyebrow">YOUR SHOPPING BAG</span>
         <h1>Shopping cart</h1>
       </div>
+
+      {cartError && <p className="form-error" role="alert">{cartError}</p>}
 
       <div className="cart-layout">
 

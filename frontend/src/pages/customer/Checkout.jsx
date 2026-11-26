@@ -6,7 +6,7 @@ import { useCart } from "../../context/CartContext";
 import { orderApi, paymentApi, addressApi, couponApi } from "../../api/api";
 import "./Checkout.css";
 
-const UPI_ID = "yourname@okaxis";
+const UPI_ID = "shopstack@upi";
 const UPI_NAME = "SHOPSTACK";
 
 const PAYMENT_PROVIDER_MAP = {

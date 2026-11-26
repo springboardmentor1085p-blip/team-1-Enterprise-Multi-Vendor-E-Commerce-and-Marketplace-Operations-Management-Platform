@@ -39,6 +39,7 @@ public class AuthServiceImpl implements AuthService {
     private final JwtService jwtService;
     private final AuthenticationManager authenticationManager;
     private final CustomUserDetailsService userDetailsService;
+    private final FirebaseIdentityVerifier firebaseIdentityVerifier;
 
     public AuthServiceImpl(
             UserRepository userRepository,
@@ -48,7 +49,8 @@ public class AuthServiceImpl implements AuthService {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             AuthenticationManager authenticationManager,
-            CustomUserDetailsService userDetailsService
+            CustomUserDetailsService userDetailsService,
+            FirebaseIdentityVerifier firebaseIdentityVerifier
     ) {
         this.userRepository = userRepository;
         this.roleRepository = roleRepository;
@@ -58,6 +60,7 @@ public class AuthServiceImpl implements AuthService {
         this.jwtService = jwtService;
         this.authenticationManager = authenticationManager;
         this.userDetailsService = userDetailsService;
+        this.firebaseIdentityVerifier = firebaseIdentityVerifier;
     }
 
     @Override
@@ -81,9 +84,10 @@ public class AuthServiceImpl implements AuthService {
             requestedRole = "ROLE_" + requestedRole;
         }
 
-        // Safety check: Prevent direct ADMIN registration via public API
-        if ("ROLE_ADMIN".equals(requestedRole)) {
-            throw new IllegalArgumentException("Cannot register as ADMIN directly");
+        // Public registration can only create customer or vendor accounts. Privileged
+        // roles must be assigned by an administrator, never accepted from request data.
+        if (!"ROLE_CUSTOMER".equals(requestedRole) && !"ROLE_VENDOR".equals(requestedRole)) {
+            throw new IllegalArgumentException("Public registration supports CUSTOMER or VENDOR accounts only");
         }
 
         String finalRoleName = requestedRole;
@@ -170,11 +174,12 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public AuthResponse socialLogin(SocialLoginRequest request) {
-        String email = request.email().toLowerCase().trim();
+        FirebaseIdentityVerifier.VerifiedIdentity identity = firebaseIdentityVerifier.verify(request.idToken());
+        String email = identity.email();
         User user = userRepository.findByEmail(email).orElseGet(() -> {
             User newUser = new User();
             newUser.setEmail(email);
-            newUser.setFullName(request.fullName() != null && !request.fullName().isBlank() ? request.fullName() : "User");
+            newUser.setFullName(identity.fullName());
             newUser.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
             newUser.setActive(true);
 

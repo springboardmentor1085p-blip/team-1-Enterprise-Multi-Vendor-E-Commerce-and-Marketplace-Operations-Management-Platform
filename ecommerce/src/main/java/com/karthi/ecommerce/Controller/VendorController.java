@@ -42,12 +42,12 @@ public class VendorController {
 
     @GetMapping("/vendors")
     public ResponseEntity<List<VendorResponseDto>> getApprovedVendors() {
-        return ResponseEntity.ok(vendorService.getAllVendors(VendorStatus.APPROVED));
+        return ResponseEntity.ok(vendorService.getPublicApprovedVendors());
     }
 
     @GetMapping("/vendors/{vendorId}")
     public ResponseEntity<VendorResponseDto> getVendorById(@PathVariable Long vendorId) {
-        return ResponseEntity.ok(vendorService.getVendorById(vendorId));
+        return ResponseEntity.ok(vendorService.getApprovedVendorById(vendorId));
     }
 
     // ─── Vendor Self-Service Store Profile ───────────────────────────────────────

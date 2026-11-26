@@ -5907,3 +5907,73 @@ select {
 .remove-cart-btn svg {
   flex-shrink: 0;
 }
+
+/* Bottom Navigation Bar for Role Shortcuts (Admin / Vendor) */
+.shopstack-bottom-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 8px 20px;
+}
+
+.shopstack-bottom-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #475569;
+  text-decoration: none;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.shopstack-bottom-nav a:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.shopstack-bottom-nav a.active {
+  background: #059669;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.catalog-load-more {
+  margin-top: 24px;
+  text-align: center;
+}
+
+.catalog-error {
+  margin-top: 12px;
+  color: #b42318;
+  text-align: center;
+}
+
+.catalog-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 18px 12px;
+}
+
+.catalog-pagination button {
+  padding: 8px 14px;
+  border: 1px solid #d0d5dd;
+  border-radius: 6px;
+  background: #fff;
+  color: #344054;
+  cursor: pointer;
+}
+
+.catalog-pagination button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}

@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -10,7 +10,7 @@ import {
 
 import { useAuth } from "../../context/AuthContext";
 import "./styles/Vendor.css";
-import { createBackendProduct } from "../../api/client";
+import { createBackendProduct, getCategories } from "../../api/client";
 
 const initialForm = {
   name: "",
@@ -29,8 +29,16 @@ export default function AddProduct() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [categoriesError, setCategoriesError] = useState("");
 
   const vendorId = user?.uid || profile?.uid;
+
+  useEffect(() => {
+    getCategories()
+      .then((result) => setCategories(Array.isArray(result) ? result : result?.content || []))
+      .catch(() => setCategoriesError("Categories could not be loaded. Check the connection and try again."));
+  }, []);
 
   function handleChange(e) {
     const { name, value } = e.target;
@@ -80,28 +88,23 @@ export default function AddProduct() {
     setSubmitting(true);
 
     try {
-      // 1. Submit to real Spring Boot backend
-      try {
-        await createBackendProduct({
-          name: form.name.trim(),
-          description: form.description.trim(),
-          basePrice: Number(form.price),
-          categoryId: 1, // Default baseline category (seeded by DataInitializer)
-          brandId: 1,    // Default baseline brand (seeded by DataInitializer)
-          variants: [
-            {
-              sku: `SKU-${Date.now().toString().slice(-6)}`,
-              size: "Standard",
-              color: "Default",
-              price: Number(form.price),
-              stockQuantity: Number(form.stock)
-            }
-          ],
-          imageUrls: [form.image.trim() || "https://images.unsplash.com/photo-1505740420928-5e560c06d30e"]
-        });
-      } catch (backendErr) {
-        console.warn("Backend save attempt (saving locally as well):", backendErr);
-      }
+      // Resolve the selected category to its authoritative backend ID.
+      const selectedCategory = categories.find((item) => item.name?.toLowerCase() === form.category.toLowerCase());
+      if (!selectedCategory) throw new Error(`The category “${form.category}” is not configured in the marketplace.`);
+
+      // Submit to the real Spring Boot vendor endpoint.
+      const backendProduct = await createBackendProduct({
+        name: form.name.trim(),
+        description: form.description.trim(),
+        categoryId: selectedCategory.categoryId || selectedCategory.id,
+        variants: [{
+          sku: `SKU-${Date.now().toString().slice(-6)}`,
+          variantName: "Standard",
+          price: Number(form.price),
+          initialStock: Number(form.stock)
+        }],
+        imageUrls: [form.image.trim() || "https://images.unsplash.com/photo-1505740420928-5e560c06d30e"]
+      });
 
       const savedProducts = JSON.parse(
         localStorage.getItem("products") || "[]"
@@ -112,7 +115,9 @@ export default function AddProduct() {
       }
 
       const newProduct = {
-        id: createProductId(),
+        id: String(backendProduct.productId || backendProduct.id || createProductId()),
+        backendProductId: backendProduct.productId || backendProduct.id || null,
+        variantId: backendProduct.variants?.[0]?.variantId || null,
         name: form.name.trim(),
         category: form.category,
         price: Number(form.price),
@@ -120,7 +125,8 @@ export default function AddProduct() {
         description: form.description.trim(),
         image: form.image.trim(),
         vendorId,
-        approved: false,
+        approved: backendProduct.status === "APPROVED",
+        approvalStatus: (backendProduct.status || "PENDING_APPROVAL").toLowerCase(),
         createdAt: new Date().toISOString()
       };
 
@@ -232,15 +238,9 @@ export default function AddProduct() {
                 required
               >
                 <option value="">Select category</option>
-                <option value="Electronics">Electronics</option>
-                <option value="Fashion">Fashion</option>
-                <option value="Home & Kitchen">Home & Kitchen</option>
-                <option value="Beauty">Beauty</option>
-                <option value="Books">Books</option>
-                <option value="Sports">Sports</option>
-                <option value="Accessories">Accessories</option>
-                <option value="Other">Other</option>
+              {categories.map((category) => <option key={category.categoryId || category.id} value={category.name}>{category.name}</option>)}
               </select>
+            {categoriesError && <small className="form-error">{categoriesError}</small>}
             </div>
 
             {/* Price */}

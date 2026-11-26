@@ -88,6 +88,10 @@ export default function VendorLayout({ children }) {
             {label}
           </NavLink>
         ))}
+        <NavLink to="/store" className="vendor-nav-link">
+          <Store size={17} />
+          Visit Store
+        </NavLink>
       </nav>
 
       <main className="vendor-main">

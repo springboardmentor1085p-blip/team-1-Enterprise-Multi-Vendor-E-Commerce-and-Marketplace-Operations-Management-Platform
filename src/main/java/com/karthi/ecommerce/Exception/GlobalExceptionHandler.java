@@ -77,7 +77,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BadCredentialsException.class)
     public ResponseEntity<Map<String, Object>> handleBadCredentials(
             BadCredentialsException ex, WebRequest request) {
-        return buildError(HttpStatus.UNAUTHORIZED, "Invalid email or password", request);
+        String message = request.getDescription(false).contains("/api/auth/social-login")
+                ? "Google sign-in token could not be verified. Check the Firebase project configuration and try again."
+                : "Invalid email or password";
+        return buildError(HttpStatus.UNAUTHORIZED, message, request);
     }
 
     /**

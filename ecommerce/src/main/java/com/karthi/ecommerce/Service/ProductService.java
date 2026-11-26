@@ -386,6 +386,16 @@ public class ProductService {
     }
 
     @Transactional(readOnly = true)
+    public ProductResponseDto getApprovedProductById(Long productId) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new IllegalArgumentException("Product not found: " + productId));
+        if (product.getStatus() != ProductStatus.APPROVED) {
+            throw new IllegalArgumentException("Product not found: " + productId);
+        }
+        return mapToDto(product);
+    }
+
+    @Transactional(readOnly = true)
     public List<ProductResponseDto> getAllProducts() {
         return productRepository.findByStatus(ProductStatus.APPROVED).stream()
                 .map(this::mapToDto)
@@ -395,6 +405,7 @@ public class ProductService {
     @Transactional(readOnly = true)
     public List<ProductResponseDto> getProductsByCategory(Long categoryId) {
         return productRepository.findByCategory_CategoryId(categoryId).stream()
+                .filter(p -> p.getStatus() == ProductStatus.APPROVED)
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
     }

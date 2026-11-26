@@ -27,7 +27,7 @@ export const initialOrders = [
 
 export const initialProfile = {
   name: "Shopstack User",
-  email: "customer@gmail.com",
+  email: "",
   phone: "",
 };
 
