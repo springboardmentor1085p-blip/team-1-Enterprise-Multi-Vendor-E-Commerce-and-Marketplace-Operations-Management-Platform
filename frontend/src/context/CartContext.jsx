@@ -34,7 +34,20 @@ const { user } = useAuth();
         category: item.category || "",
         quantity: item.quantity,
       }));
-      if (mapped.length > 0) setCart(mapped);
+      if (mapped.length > 0) {
+  setCart((currentCart) =>
+    mapped.map((backendItem) => {
+      const existingItem = currentCart.find(
+        (localItem) => String(localItem.id) === String(backendItem.id)
+      );
+
+      return {
+        ...backendItem,
+        image: backendItem.image || existingItem?.image || "",
+      };
+    })
+  );
+}
     } catch {
       // backend unreachable – keep local cart
     } finally {
