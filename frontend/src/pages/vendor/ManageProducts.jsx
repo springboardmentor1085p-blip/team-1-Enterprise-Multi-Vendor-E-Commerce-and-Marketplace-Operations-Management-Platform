@@ -534,7 +534,7 @@ export default function ManageProducts() {
                           )}
 
                           <small>
-                            ID: {product.id.slice(0, 8)}
+                            ID: {String(product.id ?? "").slice(0, 8)}
                           </small>
 
                         </div>
