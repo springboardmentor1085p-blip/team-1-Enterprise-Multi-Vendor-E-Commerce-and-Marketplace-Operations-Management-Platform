@@ -1,3 +1,4 @@
+
 version: '3.8'
 
 services:
@@ -23,7 +24,7 @@ services:
       retries: 5
 
   # ============================================================================
-  # ShopStack Spring Boot Backend Service (Member 3 & Integrated Modules)
+  # ShopStack Spring Boot Backend Service
   # ============================================================================
   backend:
     build:
