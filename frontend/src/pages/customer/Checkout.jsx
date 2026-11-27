@@ -6,7 +6,7 @@ import { useCart } from "../../context/CartContext";
 import { orderApi, paymentApi, addressApi, couponApi } from "../../api/api";
 import "./Checkout.css";
 
-const UPI_ID = "shopstack@upi";
+const UPI_ID = "yourname@okaxis";
 const UPI_NAME = "SHOPSTACK";
 
 const PAYMENT_PROVIDER_MAP = {
@@ -38,32 +38,33 @@ export default function Checkout() {
   const [placedOrderNumber, setPlacedOrderNumber] = useState("");
 
   // fetch saved addresses & active coupons on mount
-  useEffect(() => {
-    (async () => {
-      try {
-        const data = await addressApi.getMyAddresses();
-        setAddresses(data || []);
-        if (data && data.length) setSelectedAddressId(data[0].addressId);
-      } catch (e) {
-        console.error("Failed to load addresses", e);
-      }
-      try {
-        const coupons = await couponApi.getActiveCoupons();
-        setAvailableCoupons(coupons || []);
-      } catch {
-        // coupons optional
-      }
-    })();
-  }, []);
+// fetch saved addresses & active coupons on mount
+useEffect(() => {
+  // Address and coupon APIs currently unavailable in backend
+  setAddresses([]);
+  setAvailableCoupons([]);
+}, []);
 
 
-  const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    address: "",
-    city: "",
-    pincode: ""
-  });
+ const [form, setForm] = useState(() => {
+  const savedForm = localStorage.getItem("shopstack-checkout-address");
+
+  return savedForm
+    ? JSON.parse(savedForm)
+    : {
+        name: "",
+        phone: "",
+        address: "",
+        city: "",
+        pincode: ""
+      };
+});
+useEffect(() => {
+  localStorage.setItem(
+    "shopstack-checkout-address",
+    JSON.stringify(form)
+  );
+}, [form]);
 
   const [paymentMethod, setPaymentMethod] = useState("cod");
   const [showQR, setShowQR] = useState(false);

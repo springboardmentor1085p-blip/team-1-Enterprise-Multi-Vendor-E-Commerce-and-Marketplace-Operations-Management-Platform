@@ -36,5 +36,6 @@ public class CartResponseDto {
         private BigDecimal unitPrice;
         private Integer quantity;
         private BigDecimal itemTotal;
+        private String imageUrl;
     }
 }

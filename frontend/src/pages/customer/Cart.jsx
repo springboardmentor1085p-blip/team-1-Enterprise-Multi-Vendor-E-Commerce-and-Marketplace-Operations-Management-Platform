@@ -62,8 +62,9 @@ export default function Cart() {
             <article className="cart-item" key={item.id}>
 
               <img
-                src={item.image}
+                src={item.image || "/placeholder-product.png"}
                 alt={item.name}
+                onError={(e) => { e.target.onerror = null; e.target.src = "/placeholder-product.png"; }}
               />
 
               <div className="cart-item-info">

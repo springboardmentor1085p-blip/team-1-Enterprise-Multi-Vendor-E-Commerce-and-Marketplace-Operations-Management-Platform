@@ -1,25 +1,16 @@
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Link, useParams } from "react-router-dom";
 import { useShop } from "../../context/ShopContext";
-import { refundApi } from "../../api/api";
 import "../../styles.css";
 
 export default function OrderDetails() {
   const { id } = useParams();
   const { orders, cancelOrder } = useShop();
-  const [refund, setRefund] = useState(null);
-  const [refundError, setRefundError] = useState("");
-  const [requestingReturn, setRequestingReturn] = useState(false);
 
   const order = orders.find(
     (o) => String(o.id) === String(id)
   );
-
-  useEffect(() => {
-    if (!order?.id) return;
-    refundApi.getForOrder(order.id).then((items) => setRefund(items?.[0] || null)).catch(() => setRefund(null));
-  }, [order?.id]);
 
   if (!order) {
     return (
@@ -67,28 +58,28 @@ export default function OrderDetails() {
     });
   };
 
-  const cancel = async () => {
+  const cancel = () => {
     if (!["Processing", "Shipped"].includes(order.status)) return;
-    const reason = window.prompt("Please state the reason for cancellation:", "Order placed by mistake");
-    if (!reason) return;
-    try {
-      await cancelOrder(id, reason);
-    } catch (err) {
-      alert("Order cancellation failed: " + (err.message || "Request was rejected by server."));
+    if (window.confirm("Are you sure you want to cancel this order?")) {
+      cancelOrder(id);
     }
   };
 
-  const requestReturn = async () => {
-    if (refund || requestingReturn) return;
-    setRefundError("");
-    setRequestingReturn(true);
-    try {
-      const result = await refundApi.request({ orderId: Number(order.id), reason: "Customer return request" });
-      setRefund(result);
-    } catch (error) {
-      setRefundError(error.message || "The return request could not be submitted.");
-    } finally {
-      setRequestingReturn(false);
+  const requestReturn = () => {
+    if (order.returnStatus === "Requested") return;
+
+    if (
+      window.confirm(
+        "Would you like to submit a return/refund request for this order?"
+      )
+    ) {
+      setOrders((old) =>
+        old.map((o) =>
+          String(o.id) === String(id)
+            ? { ...o, returnStatus: "Requested" }
+            : o
+        )
+      );
     }
   };
 
@@ -308,7 +299,7 @@ export default function OrderDetails() {
               If you have an issue with your product, you can submit a
               return or refund request.
             </p>
-            {refund && (
+            {order.returnStatus === "Requested" && (
               <span className="order-return-status">
                 ✓ Return request submitted
               </span>
@@ -318,9 +309,11 @@ export default function OrderDetails() {
           <button
             type="button"
             onClick={requestReturn}
-            disabled={Boolean(refund) || requestingReturn}
+            disabled={order.returnStatus === "Requested"}
           >
-            {refund ? "Request Submitted" : requestingReturn ? "Submitting…" : "Request Return / Refund"}
+            {order.returnStatus === "Requested"
+              ? "Request Submitted"
+              : "Request Return / Refund"}
           </button>
         </section>
       )}
