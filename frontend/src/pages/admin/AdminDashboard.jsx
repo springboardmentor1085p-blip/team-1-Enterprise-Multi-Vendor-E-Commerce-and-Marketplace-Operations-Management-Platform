@@ -1,7 +1,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../../context/AuthContext";
+import { getAdminProducts, getVendors, getUsers } from "../../api/client";
+import { orderApi } from "../../api/api";
 import "./styles/Admin.css";
 
 const readStorage = (key) => {
@@ -30,10 +31,16 @@ const getOrderTotal = (order) =>
   );
 
 const getOrderDate = (order) =>
-  order.createdAt || order.orderDate || order.date || order.created_at;
+  order.placedAt || order.createdAt || order.orderDate || order.date || order.created_at;
+
+const getProductStock = (product) => {
+  if (Array.isArray(product.variants) && product.variants.length > 0) {
+    return product.variants.reduce((sum, v) => sum + Number(v.availableStock ?? v.stockQuantity ?? 0), 0);
+  }
+  return Number(product.stock ?? product.quantity ?? 0);
+};
 
 function AdminDashboard() {
-  const { user } = useAuth();
 
   const [data, setData] = useState({
     users: [],
@@ -44,16 +51,55 @@ function AdminDashboard() {
 
   const [search, setSearch] = useState("");
   const [period, setPeriod] = useState("Yearly");
-  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    const loadData = () => {
+    let mounted = true;
+    const loadData = async () => {
+      const storageUsers = readStorage("users");
+      const storageVendors = readStorage("vendors");
+      const storageProducts = readStorage("products");
+      const storageOrders = readStorage("orders");
+
       setData({
-        users: readStorage("users"),
-        vendors: readStorage("vendors"),
-        products: readStorage("products"),
-        orders: readStorage("orders")
+        users: storageUsers,
+        vendors: storageVendors,
+        products: storageProducts,
+        orders: storageOrders
       });
+
+      try {
+        const [prodRes, vendRes, ordRes, userRes] = await Promise.allSettled([
+          getAdminProducts(),
+          getVendors(),
+          orderApi.getAdminOrders(),
+          getUsers()
+        ]);
+
+        if (!mounted) return;
+
+        setData((prev) => {
+          const next = { ...prev };
+          if (prodRes.status === "fulfilled") {
+            const val = prodRes.value;
+            next.products = Array.isArray(val) ? val : (Array.isArray(val?.content) ? val.content : []);
+          }
+          if (vendRes.status === "fulfilled") {
+            const val = vendRes.value;
+            next.vendors = Array.isArray(val) ? val : (Array.isArray(val?.content) ? val.content : []);
+          }
+          if (ordRes.status === "fulfilled") {
+            const val = ordRes.value;
+            next.orders = Array.isArray(val) ? val : (Array.isArray(val?.content) ? val.content : []);
+          }
+          if (userRes.status === "fulfilled") {
+            const val = userRes.value;
+            next.users = Array.isArray(val) ? val : (Array.isArray(val?.content) ? val.content : []);
+          }
+          return next;
+        });
+      } catch (err) {
+        console.warn("Could not hydrate admin dashboard from backend:", err);
+      }
     };
 
     loadData();
@@ -62,6 +108,7 @@ function AdminDashboard() {
     window.addEventListener("focus", loadData);
 
     return () => {
+      mounted = false;
       window.removeEventListener("storage", loadData);
       window.removeEventListener("focus", loadData);
     };
@@ -70,6 +117,7 @@ function AdminDashboard() {
   const stats = useMemo(() => {
     const customers = data.users.filter(
       (u) => u.role?.toLowerCase() === "customer"
+        || (Array.isArray(u.roles) && u.roles.some((r) => String(r).toUpperCase().includes("CUSTOMER")))
     ).length;
 
     const vendors = data.vendors.length
@@ -83,7 +131,7 @@ function AdminDashboard() {
     ).length;
 
     const pendingProducts = data.products.filter(
-      (p) => p.approved === false
+      (p) => (p.status && p.status.toUpperCase() === "PENDING_APPROVAL") || p.approved === false
     ).length;
 
     const today = new Date().toDateString();
@@ -94,18 +142,20 @@ function AdminDashboard() {
         new Date(date).toDateString() === today;
     }).length;
 
-    const sales = data.orders.reduce(
-      (sum, order) => sum + getOrderTotal(order),
-      0
-    );
+    const sales = data.orders
+      .filter((o) => !["CANCELLED", "REFUNDED"].includes(String(o.status || "").toUpperCase()))
+      .reduce(
+        (sum, order) => sum + getOrderTotal(order),
+        0
+      );
 
     const lowStock = data.products.filter((p) => {
-      const stock = Number(p.stock ?? p.quantity ?? 0);
+      const stock = getProductStock(p);
       return stock > 0 && stock <= 10;
     }).length;
 
     const outOfStock = data.products.filter((p) => {
-      const stock = Number(p.stock ?? p.quantity ?? 0);
+      const stock = getProductStock(p);
       return stock <= 0;
     }).length;
 
@@ -247,10 +297,6 @@ function AdminDashboard() {
       })()
     : "#e8edf0 0% 100%";
 
-  const marketingBars = [
-    38, 50, 26, 46, 35, 59, 78, 66, 42, 72, 60, 78
-  ];
-
   const filteredProducts = topProducts.filter((p) =>
     (p.name || p.title || p.productName || "")
       .toLowerCase()
@@ -287,112 +333,19 @@ function AdminDashboard() {
   const activeUsers = stats.customers;
 
   return (
-    <div className="shop-admin">
+    <div className="admin-page admin-dashboard-page">
 
-      {/* SIDEBAR */}
-      <aside className={`admin-sidebar ${menuOpen ? "sidebar-open" : ""}`}>
-
-        <Link to="/admin" className="admin-brand">
-          <span className="brand-icon">S</span>
-          <span>SHOPSTACK</span>
-        </Link>
-
-        <div className="sidebar-heading">MAIN MENU</div>
-
-        <nav className="sidebar-nav">
-          <Link to="/admin" className="sidebar-link active">
-            <span>▦</span> Dashboard
-          </Link>
-
-          <a href="#sales-overview" className="sidebar-link">
-            <span>▤</span> Sales Overview
-          </a>
-
-          <Link to="/admin/orders" className="sidebar-link">
-            <span>▣</span> Order Management
-          </Link>
-
-          <Link to="/admin/products" className="sidebar-link">
-            <span>▧</span> Inventory Management
-          </Link>
-
-          <a href="#admin-settings" className="sidebar-link">
-            <span>⚙</span> Settings
-          </a>
-        </nav>
-
-        <div className="sidebar-bottom">
-          <Link to="/" className="sidebar-link">
-            <span>↗</span> Visit Store
-          </Link>
-
-          <div className="sidebar-admin">
-            <div className="admin-avatar">
-              {(user?.email || "A").charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <strong>Administrator</strong>
-              <small>Admin Account</small>
-            </div>
-          </div>
-        </div>
-
-      </aside>
-
-      {/* MAIN CONTENT */}
-      <main className="admin-main">
-
-        {/* TOPBAR */}
-        <header className="admin-topbar">
-
-          <button
-            className="mobile-menu-btn"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Toggle menu"
-          >
-            ☰
-          </button>
-
-          <div className="admin-search">
-            <span>⌕</span>
-            <input
-              type="search"
-              placeholder="Search products, orders..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-
-          <div className="admin-top-actions">
-            <button
-              className="admin-icon-btn"
-              title="Notifications"
-              onClick={() => {
-                window.location.href = "/admin/orders";
-              }}
-            >
-              ♧
-            </button>
-
-            <div className="top-profile">
-              <div className="profile-avatar">
-                {(user?.email || "A").charAt(0).toUpperCase()}
-              </div>
-              <div className="profile-info">
-                <strong>Admin</strong>
-                <small>{user?.email || "Administrator"}</small>
-              </div>
-            </div>
-          </div>
-
-        </header>
+      <div className="admin-search dashboard-search">
+        <span aria-hidden="true">⌕</span>
+        <input type="search" placeholder="Search products and orders..." value={search} onChange={(event) => setSearch(event.target.value)} />
+      </div>
 
         {/* DASHBOARD TITLE */}
         <section className="dashboard-heading">
           <div>
             <span className="welcome-label">OVERVIEW</span>
             <h1>Dashboard</h1>
-            <p>Welcome back, {user?.email || "Administrator"}!</p>
+            <p>A clear view of your store’s activity and what needs attention.</p>
           </div>
 
           <div className="dashboard-date">
@@ -537,7 +490,7 @@ function AdminDashboard() {
             <p className="chart-note">
               {salesData.hasData
                 ? "Based on recorded orders for the current year."
-                : "Sample chart preview. Actual sales will appear when orders are recorded."}
+                : "Sales insights will appear here once your first order is recorded."}
             </p>
 
           </div>
@@ -794,18 +747,8 @@ function AdminDashboard() {
               </div>
             </div>
 
-            <div className="marketing-chart">
-              {marketingBars.map((height, index) => (
-                <div
-                  key={index}
-                  className="marketing-bar"
-                  style={{ height: `${height}%` }}
-                />
-              ))}
-            </div>
-
             <p className="chart-note">
-              Demo visualization. Marketing analytics are not connected yet.
+              Connect a marketing platform to see campaign performance here.
             </p>
 
           </div>
@@ -827,11 +770,9 @@ function AdminDashboard() {
           </div>
         </section>
 
-        <footer className="admin-footer">
-          © {new Date().getFullYear()} SHOPSTACK. Admin Dashboard.
-        </footer>
-
-      </main>
+      <footer className="admin-footer">
+        © {new Date().getFullYear()} SHOPSTACK. Admin Dashboard.
+      </footer>
     </div>
   );
 }

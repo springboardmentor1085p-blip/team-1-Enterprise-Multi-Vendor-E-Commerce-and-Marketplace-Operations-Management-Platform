@@ -54,3 +54,5 @@ Thumbs.db
 
 frontend/dist/
 frontend/node_modules/
+
+.fake

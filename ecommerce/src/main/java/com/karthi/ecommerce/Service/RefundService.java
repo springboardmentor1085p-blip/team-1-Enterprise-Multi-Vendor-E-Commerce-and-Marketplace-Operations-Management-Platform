@@ -61,13 +61,23 @@ public class RefundService {
         }
 
         BigDecimal refundAmount = dto.getAmount() != null ? dto.getAmount() : payment.getAmount();
+        if (refundAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Refund amount must be greater than zero");
+        }
         if (refundAmount.compareTo(payment.getAmount()) > 0) {
             throw new IllegalArgumentException("Refund amount cannot exceed payment amount: " + payment.getAmount());
         }
 
         OrderItem item = null;
         if (dto.getOrderItemId() != null) {
-            item = orderItemRepository.findById(dto.getOrderItemId()).orElse(null);
+            item = orderItemRepository.findById(dto.getOrderItemId())
+                    .orElseThrow(() -> new IllegalArgumentException("Order item not found: " + dto.getOrderItemId()));
+            if (item.getOrder() == null || !item.getOrder().getOrderId().equals(order.getOrderId())) {
+                throw new IllegalArgumentException("Order item does not belong to order: " + order.getOrderId());
+            }
+            if (item.getLineTotal() != null && refundAmount.compareTo(item.getLineTotal()) > 0) {
+                throw new IllegalArgumentException("Refund amount cannot exceed order item total: " + item.getLineTotal());
+            }
         }
 
         Refund refund = new Refund();

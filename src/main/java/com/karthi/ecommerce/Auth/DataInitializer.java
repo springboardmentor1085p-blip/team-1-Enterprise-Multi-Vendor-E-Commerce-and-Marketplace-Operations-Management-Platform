@@ -2,6 +2,7 @@ package com.karthi.ecommerce.Auth;
 
 import java.math.BigDecimal;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 import org.slf4j.Logger;
@@ -38,11 +39,29 @@ public class DataInitializer implements CommandLineRunner {
     private final VendorRepository vendorRepository;
     private final CouponRepository couponRepository;
 
-    @Value("${app.seed.admin-password:${SEED_ADMIN_PASSWORD:}}")
+    @Value("${app.seed.admin-email:}")
+    private String configuredAdminEmail;
+
+    @Value("${app.seed.admin-password:}")
     private String configuredAdminPassword;
 
-    @Value("${app.seed.vendor-password:${SEED_VENDOR_PASSWORD:}}")
-    private String configuredVendorPassword;
+    @Value("${app.seed.vendor-1-email:}")
+    private String configuredVendorOneEmail;
+
+    @Value("${app.seed.vendor-1-password:}")
+    private String configuredVendorOnePassword;
+
+    @Value("${app.seed.vendor-2-email:}")
+    private String configuredVendorTwoEmail;
+
+    @Value("${app.seed.vendor-2-password:}")
+    private String configuredVendorTwoPassword;
+
+    @Value("${app.seed.activate-admin-email:}")
+    private String activatedAdminEmail;
+
+    @Value("${app.seed.activate-vendor-emails:}")
+    private String activatedVendorEmails;
 
     public DataInitializer(UserRepository userRepository,
                            RoleRepository roleRepository,
@@ -60,19 +79,125 @@ public class DataInitializer implements CommandLineRunner {
         this.couponRepository = couponRepository;
     }
 
-    private String resolveSeedPassword(String configured, String envKey) {
-        if (configured != null && !configured.isBlank()) {
-            return configured;
+    private boolean hasConfiguredValue(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private void validateSeedCredentials(String role, String email, String password) {
+        boolean hasEmail = hasConfiguredValue(email);
+        boolean hasPassword = hasConfiguredValue(password);
+        if (hasEmail != hasPassword) {
+            throw new IllegalStateException(role + " seed email and password must both be configured.");
         }
-        String envVal = System.getenv(envKey);
-        if (envVal != null && !envVal.isBlank()) {
-            return envVal;
+        if (hasPassword && !password.matches("(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9])\\S{12,}")) {
+            throw new IllegalStateException(role + " seed password must be at least 12 characters and include upper/lowercase, a digit, and a symbol.");
         }
-        return java.util.UUID.randomUUID().toString();
+    }
+
+    private void seedAdministrator(String email, String password, Role adminRole) {
+        if (!hasConfiguredValue(email)) return;
+
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        User admin = userRepository.findByEmail(normalizedEmail).orElseGet(() -> {
+            User newAdmin = new User();
+            newAdmin.setFullName("Platform Administrator");
+            return newAdmin;
+        });
+        admin.setEmail(normalizedEmail);
+        admin.setPasswordHash(passwordEncoder.encode(password));
+        admin.setActive(true);
+        admin.setRoles(new HashSet<>(Set.of(adminRole)));
+        userRepository.save(admin);
+        log.info("Configured the bootstrap administrator account.");
+    }
+
+    private void seedVendor(String email, String password, String businessName, Role vendorRole, Role customerRole) {
+        if (!hasConfiguredValue(email)) return;
+
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+        User vendorUser = userRepository.findByEmail(normalizedEmail).orElseGet(() -> {
+            User newVendor = new User();
+            newVendor.setFullName(businessName);
+            return newVendor;
+        });
+        vendorUser.setEmail(normalizedEmail);
+        vendorUser.setPasswordHash(passwordEncoder.encode(password));
+        vendorUser.setActive(true);
+        vendorUser.setRoles(new HashSet<>(Set.of(vendorRole, customerRole)));
+        User savedVendor = userRepository.save(vendorUser);
+
+        Vendor vendor = vendorRepository.findByUser(savedVendor).orElseGet(Vendor::new);
+        vendor.setUser(savedVendor);
+        vendor.setBusinessName(businessName);
+        vendor.setStatus(VendorStatus.APPROVED);
+        vendor.setCommissionRate(new BigDecimal("10.00"));
+        vendorRepository.save(vendor);
+        log.info("Configured a bootstrap vendor account for store {}.", businessName);
+    }
+
+    private void disableLegacyDemoAccount(String email, String seededName, String seededPhone, Set<String> configuredEmails) {
+        String normalizedEmail = email.toLowerCase(Locale.ROOT);
+        if (configuredEmails.contains(normalizedEmail)) return;
+
+        userRepository.findByEmail(normalizedEmail)
+                .filter(user -> seededName.equals(user.getFullName()) && seededPhone.equals(user.getPhone()))
+                .ifPresent(user -> {
+                    user.setActive(false);
+                    user.setPasswordHash(passwordEncoder.encode(java.util.UUID.randomUUID().toString()));
+                    userRepository.save(user);
+                    log.warn("Disabled a legacy demo account; configure a new bootstrap account using environment variables.");
+                });
+    }
+
+    private void activateConfiguredTestAccounts(Role adminRole, Role vendorRole) {
+        if (hasConfiguredValue(activatedAdminEmail)) {
+            String email = activatedAdminEmail.trim().toLowerCase(Locale.ROOT);
+            User admin = userRepository.findByEmail(email)
+                    .orElseThrow(() -> new IllegalStateException("Configured test administrator does not exist: " + email));
+            if (admin.getRoles().stream().noneMatch(role -> adminRole.getRoleName().equals(role.getRoleName()))) {
+                throw new IllegalStateException("Configured test administrator is missing ROLE_ADMIN: " + email);
+            }
+            admin.setActive(true);
+            userRepository.save(admin);
+        }
+
+        if (!hasConfiguredValue(activatedVendorEmails)) return;
+        for (String configuredEmail : activatedVendorEmails.split(",")) {
+            String email = configuredEmail.trim().toLowerCase(Locale.ROOT);
+            if (email.isBlank()) continue;
+            User user = userRepository.findByEmail(email)
+                    .orElseThrow(() -> new IllegalStateException("Configured test vendor does not exist: " + email));
+            if (user.getRoles().stream().noneMatch(role -> vendorRole.getRoleName().equals(role.getRoleName()))) {
+                throw new IllegalStateException("Configured test vendor is missing ROLE_VENDOR: " + email);
+            }
+            Vendor vendor = vendorRepository.findByUser(user)
+                    .orElseThrow(() -> new IllegalStateException("Configured test vendor has no vendor profile: " + email));
+            user.setActive(true);
+            userRepository.save(user);
+            vendor.setStatus(VendorStatus.APPROVED);
+            vendorRepository.save(vendor);
+        }
     }
 
     @Override
     public void run(String... args) {
+        validateSeedCredentials("Administrator", configuredAdminEmail, configuredAdminPassword);
+        validateSeedCredentials("Vendor 1", configuredVendorOneEmail, configuredVendorOnePassword);
+        validateSeedCredentials("Vendor 2", configuredVendorTwoEmail, configuredVendorTwoPassword);
+
+        Set<String> configuredEmails = new HashSet<>();
+        for (String email : new String[] { configuredAdminEmail, configuredVendorOneEmail, configuredVendorTwoEmail }) {
+            if (hasConfiguredValue(email) && !configuredEmails.add(email.trim().toLowerCase(Locale.ROOT))) {
+                throw new IllegalStateException("Bootstrap administrator and vendor email addresses must be unique.");
+            }
+        }
+        if (hasConfiguredValue(activatedAdminEmail)) configuredEmails.add(activatedAdminEmail.trim().toLowerCase(Locale.ROOT));
+        if (hasConfiguredValue(activatedVendorEmails)) {
+            for (String email : activatedVendorEmails.split(",")) {
+                if (hasConfiguredValue(email)) configuredEmails.add(email.trim().toLowerCase(Locale.ROOT));
+            }
+        }
+
         // 1. Ensure essential roles exist
         Role roleAdmin = roleRepository.findByRoleName("ROLE_ADMIN")
                 .orElseGet(() -> roleRepository.save(new Role("ROLE_ADMIN")));
@@ -83,65 +208,20 @@ public class DataInitializer implements CommandLineRunner {
         roleRepository.findByRoleName("ROLE_CUSTOMER")
                 .orElseGet(() -> roleRepository.save(new Role("ROLE_CUSTOMER")));
 
-        String defaultAdminPass = resolveSeedPassword(configuredAdminPassword, "SEED_ADMIN_PASS");
-        String defaultVendorPass = resolveSeedPassword(configuredVendorPassword, "SEED_VENDOR_PASS");
+        roleRepository.findByRoleName("ROLE_WAREHOUSE_STAFF")
+                .orElseGet(() -> roleRepository.save(new Role("ROLE_WAREHOUSE_STAFF")));
 
-        // 2. Seed a default Administrator account if one doesn't exist
-        String adminEmail = "admin@shopstack.com";
-        if (userRepository.findByEmail(adminEmail).isEmpty()) {
-            User admin = new User();
-            admin.setEmail(adminEmail);
-            admin.setFullName("Platform Administrator");
-            admin.setPhone("+1234567890");
-            admin.setPasswordHash(passwordEncoder.encode(defaultAdminPass));
-            admin.setActive(true);
+        disableLegacyDemoAccount("admin@shopstack.com", "Platform Administrator", "+1234567890", configuredEmails);
+        disableLegacyDemoAccount("admin@gmail.com", "Platform Administrator", "+1234567891", configuredEmails);
+        disableLegacyDemoAccount("vendor@gmail.com", "Vendor User", "+1234567892", configuredEmails);
 
-            Set<Role> roles = new HashSet<>();
-            roles.add(roleAdmin);
-            admin.setRoles(roles);
-
-            userRepository.save(admin);
-            log.info("Seeded default admin account: {}", adminEmail);
-        }
-
-        // Seed admin@gmail.com and vendor@gmail.com for seamless UI demonstration
-        if (userRepository.findByEmail("admin@gmail.com").isEmpty()) {
-            User adminUI = new User();
-            adminUI.setEmail("admin@gmail.com");
-            adminUI.setFullName("Platform Administrator");
-            adminUI.setPhone("+1234567891");
-            adminUI.setPasswordHash(passwordEncoder.encode(defaultAdminPass));
-            adminUI.setActive(true);
-            Set<Role> roles = new HashSet<>();
-            roles.add(roleAdmin);
-            adminUI.setRoles(roles);
-            userRepository.save(adminUI);
-            log.info("Seeded demo admin account: admin@gmail.com");
-        }
+        seedAdministrator(configuredAdminEmail, configuredAdminPassword, roleAdmin);
 
         Role roleVendor = roleRepository.findByRoleName("ROLE_VENDOR").orElseGet(() -> roleRepository.save(new Role("ROLE_VENDOR")));
         Role roleCustomer = roleRepository.findByRoleName("ROLE_CUSTOMER").orElseGet(() -> roleRepository.save(new Role("ROLE_CUSTOMER")));
-        if (userRepository.findByEmail("vendor@gmail.com").isEmpty()) {
-            User vendorUser = new User();
-            vendorUser.setEmail("vendor@gmail.com");
-            vendorUser.setFullName("Vendor User");
-            vendorUser.setPhone("+1234567892");
-            vendorUser.setPasswordHash(passwordEncoder.encode(defaultVendorPass));
-            vendorUser.setActive(true);
-            Set<Role> roles = new HashSet<>();
-            roles.add(roleVendor);
-            roles.add(roleCustomer);
-            vendorUser.setRoles(roles);
-            User savedVendor = userRepository.save(vendorUser);
-
-            Vendor vendor = new Vendor();
-            vendor.setUser(savedVendor);
-            vendor.setBusinessName("ShopStack Vendor");
-            vendor.setStatus(VendorStatus.APPROVED);
-            vendor.setCommissionRate(new java.math.BigDecimal("10.00"));
-            vendorRepository.save(vendor);
-            log.info("Seeded demo vendor account: vendor@gmail.com");
-        }
+        seedVendor(configuredVendorOneEmail, configuredVendorOnePassword, "Northstar Goods", roleVendor, roleCustomer);
+        seedVendor(configuredVendorTwoEmail, configuredVendorTwoPassword, "Willow & Stone", roleVendor, roleCustomer);
+        activateConfiguredTestAccounts(roleAdmin, roleVendor);
 
         // 3. Seed baseline categories for catalog demonstration if none exist
         if (categoryRepository.count() == 0) {

@@ -15,26 +15,31 @@ import CompareButton from "./CompareButton";
 
 export default function ProductCard({ product }) {
 
-  const { addToCart } = useCart();
+  const { addToCart, cartError: globalCartError } = useCart();
   const navigate = useNavigate();
 
   const [cartToast, setCartToast] = useState(false);
+  const [cartError, setCartError] = useState("");
 
   if (!product) return null;
 
-  const price = Number(product.price ?? 0);
-  const oldPrice = Number(product.oldPrice ?? 0);
-  const rating = Number(product.rating ?? 0);
+  const price = Number(product?.price ?? 0);
+  const oldPrice = Number(product?.oldPrice ?? 0);
+  const rating = Number(product?.rating ?? 0);
 
   const image =
-    product.image ||
+    product?.image ||
     "https://placehold.co/400x300?text=Product";
 
   // STOCK CHECK
   const isOutOfStock =
-    product.stock !== undefined &&
-    product.stock !== null &&
+    product?.stock !== undefined &&
+    product?.stock !== null &&
     Number(product.stock) <= 0;
+
+  useEffect(() => {
+    if (globalCartError) setCartError(globalCartError);
+  }, [globalCartError]);
 
   // AUTO HIDE TOAST
   useEffect(() => {
@@ -51,16 +56,22 @@ export default function ProductCard({ product }) {
   const handleAddToCart = () => {
     if (isOutOfStock) return;
 
-    addToCart(product);
-    setCartToast(true);
+    setCartError("");
+    addToCart(product).then((added) => {
+      if (added) setCartToast(true);
+      else setCartError("Please try again or check item availability.");
+    });
   };
 
   // BUY NOW
   const handleBuyNow = () => {
     if (isOutOfStock) return;
 
-    addToCart(product);
-    navigate("/checkout");
+    setCartError("");
+    addToCart(product).then((added) => {
+      if (added) navigate("/checkout");
+      else setCartError("Please try again or check item availability.");
+    });
   };
 
   return (
@@ -84,11 +95,12 @@ export default function ProductCard({ product }) {
 
         </div>
       )}
+      {cartError && <div className="wishlist-toast cart-error-toast" role="alert"><div className="toast-content"><strong>Could not add to cart</strong><small>{cartError}</small></div></div>}
 
       {/* PRODUCT IMAGE */}
       <div className="product-image-wrap">
 
-        <Link to={`/product/${product.id}`}>
+    <Link to={`/product/${product.id}`}>
           <img
             src={image}
             alt={product.name || "Product"}
@@ -191,3 +203,6 @@ export default function ProductCard({ product }) {
     </article>
   );
 }
+
+
+

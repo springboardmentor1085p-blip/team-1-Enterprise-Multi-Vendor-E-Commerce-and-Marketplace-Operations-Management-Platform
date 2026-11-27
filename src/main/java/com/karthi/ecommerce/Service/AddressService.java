@@ -69,6 +69,15 @@ public class AddressService {
         return mapToDto(address);
     }
 
+    public void deleteAddress(Long addressId, Long userId) {
+        Address address = addressRepository.findById(addressId)
+                .orElseThrow(() -> new IllegalArgumentException("Address not found: " + addressId));
+        if (!address.getUser().getUserId().equals(userId)) {
+            throw new IllegalArgumentException("Address does not belong to user");
+        }
+        addressRepository.delete(address);
+    }
+
     public AddressResponseDto mapToDto(Address a) {
         return AddressResponseDto.builder()
                 .addressId(a.getAddressId())

@@ -12,28 +12,57 @@ import {
 } from "lucide-react";
 
 import "../admin/styles/Admin.css";
+import { getAdminProducts, updateProductStatus } from "../../api/client";
 
 export default function ManageProducts() {
+  const PAGE_SIZE = 20;
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [currentPage, setCurrentPage] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [adminError, setAdminError] = useState("");
+  const [adminNotice, setAdminNotice] = useState("");
 
   // Read products from the same localStorage used by AddProduct.jsx
-  const fetchProducts = () => {
+  const fetchProducts = async () => {
+    setLoading(true);
     try {
-     const saved = JSON.parse(
-  localStorage.getItem("products") || "[]"
-);
-
-if (!Array.isArray(saved)) {
-  throw new Error("Invalid product storage data");
-}
-
-      setProducts(Array.isArray(saved) ? saved : []);
+      const result = await getAdminProducts();
+      const backendProducts = Array.isArray(result) ? result : result?.content || [];
+      const backendIds = new Set(backendProducts.map((product) => String(product.productId || product.id)));
+      const localProducts = JSON.parse(localStorage.getItem("products") || "[]");
+      const legacyProducts = (Array.isArray(localProducts) ? localProducts : []).filter((product) =>
+        !product.backendProductId || !backendIds.has(String(product.backendProductId))
+      );
+      const mapped = backendProducts.map((product) => {
+        const variant = product.variants?.[0];
+        const status = (product.status || "PENDING_APPROVAL").toLowerCase();
+        return {
+          id: String(product.productId || product.id),
+          backendProductId: product.productId || product.id,
+          name: product.name,
+          category: product.categoryName || "General",
+          price: Number(variant?.price || 0),
+          stock: Number(variant?.availableStock || 0),
+          vendorId: product.vendorId,
+          image: product.imageUrls?.[0] || "",
+          approved: status === "approved",
+          approvalStatus: status === "pending_approval" ? "pending" : status,
+          variants: product.variants
+        };
+      });
+      setProducts([...mapped, ...legacyProducts]);
+      setAdminError("");
     } catch (error) {
-      console.error("Unable to load products:", error);
-      setProducts([]);
+      console.warn("Backend product management unavailable; using local catalog:", error);
+      try {
+        const saved = JSON.parse(localStorage.getItem("products") || "[]");
+        setProducts(Array.isArray(saved) ? saved : []);
+      } catch {
+        setProducts([]);
+      }
+      setAdminError("Showing saved local products because the admin catalog could not be reached.");
     } finally {
       setLoading(false);
     }
@@ -62,14 +91,18 @@ if (!Array.isArray(saved)) {
   }, []);
 
   // Approve or reject products
-  const updateApproval = (id, status) => {
+  const updateApproval = async (id, status) => {
     try {
+      const product = products.find((item) => item.id === id);
+      if (product?.backendProductId) {
+        await updateProductStatus(product.backendProductId, status);
+      }
       const saved = JSON.parse(
         localStorage.getItem("products") || "[]"
       );
 
       const updated = saved.map(product => {
-        if (product.id !== id) return product;
+        if (product.id !== id && String(product.backendProductId || "") !== String(id)) return product;
 
         return {
           ...product,
@@ -88,15 +121,11 @@ if (!Array.isArray(saved)) {
       );
 
       fetchProducts();
-
-      alert(
-        status === "approved"
-          ? "Product approved successfully!"
-          : "Product rejected successfully!"
-      );
+      setAdminNotice(`${product?.name || "Product"} ${status === "approved" ? "approved" : "rejected"}.`);
+      setAdminError("");
     } catch (error) {
       console.error("Approval error:", error);
-      alert("Unable to update product approval.");
+      setAdminError(error.message || "Unable to update product approval.");
     }
   };
 
@@ -106,6 +135,9 @@ if (!Array.isArray(saved)) {
       return product.approvalStatus;
     }
 
+    const backendStatus = String(product.status || "").toLowerCase();
+    if (backendStatus === "pending_approval") return "pending";
+    if (backendStatus === "approved" || backendStatus === "rejected") return backendStatus;
     return product.approved ? "approved" : "pending";
   };
 
@@ -145,6 +177,20 @@ if (!Array.isArray(saved)) {
       return matchesSearch && matchesFilter;
     });
   }, [products, search, filter]);
+
+  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const visibleProducts = filteredProducts.slice(
+    currentPage * PAGE_SIZE,
+    (currentPage + 1) * PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [search, filter]);
+
+  useEffect(() => {
+    if (currentPage >= pageCount) setCurrentPage(pageCount - 1);
+  }, [currentPage, pageCount]);
 
   return (
     <div className="admin-container product-management">
@@ -206,6 +252,9 @@ if (!Array.isArray(saved)) {
         </div>
 
       </div>
+
+      {adminError && <div className="customer-message customer-error" role="alert">{adminError}</div>}
+      {adminNotice && <div className="vendor-notice" role="status">{adminNotice}</div>}
 
       {/* Products */}
       <section className="product-admin-card">
@@ -280,7 +329,7 @@ if (!Array.isArray(saved)) {
                   </td>
                 </tr>
               ) : (
-                filteredProducts.map(product => {
+                visibleProducts.map(product => {
                   const status = getStatus(product);
 
                   return (
@@ -369,6 +418,17 @@ if (!Array.isArray(saved)) {
           </table>
 
         </div>
+        {pageCount > 1 && (
+          <nav className="catalog-pagination" aria-label="Product pages">
+            <button type="button" onClick={() => setCurrentPage((page) => page - 1)} disabled={currentPage === 0}>
+              Previous
+            </button>
+            <span>Page {currentPage + 1} of {pageCount}</span>
+            <button type="button" onClick={() => setCurrentPage((page) => page + 1)} disabled={currentPage + 1 >= pageCount}>
+              Next
+            </button>
+          </nav>
+        )}
 
       </section>
 

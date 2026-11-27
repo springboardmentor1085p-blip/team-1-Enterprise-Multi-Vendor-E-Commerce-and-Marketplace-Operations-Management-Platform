@@ -13,9 +13,15 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
+import {
+  getVendorProducts as fetchBackendProducts,
+  updateBackendProduct,
+  deleteBackendProduct
+} from "../../api/client";
 import "./styles/Vendor.css";
 
 export default function ManageProducts() {
+  const PAGE_SIZE = 20;
   const { user, profile } = useAuth();
 
   const vendorId = user?.uid || profile?.uid;
@@ -23,6 +29,7 @@ export default function ManageProducts() {
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
+  const [currentPage, setCurrentPage] = useState(0);
   const [editingId, setEditingId] = useState(null);
 
   const [editForm, setEditForm] = useState({
@@ -53,7 +60,7 @@ export default function ManageProducts() {
   }
 
   // Load products
-  function loadProducts() {
+  async function loadProducts() {
     const savedProducts = readProducts();
 
     // Normalize older product records
@@ -75,12 +82,31 @@ export default function ManageProducts() {
       );
     }
 
-    // Show this vendor's products and legacy demo products
+    // Keep locally cached products scoped to the signed-in vendor.
     const vendorProducts = normalizedProducts.filter(product =>
-      !product.vendorId || product.vendorId === vendorId
+      product.vendorId && product.vendorId === vendorId
     );
 
     setProducts(vendorProducts);
+
+    try {
+      const live = await fetchBackendProducts();
+      if (Array.isArray(live)) {
+        const liveMapped = live.map(p => ({
+          id: p.productId || p.id,
+          name: p.name || p.title,
+          price: Number(p.variants?.[0]?.price ?? p.price ?? 0),
+          stock: Number(p.variants?.[0]?.availableStock ?? p.stockQuantity ?? p.stock ?? 0),
+          category: p.categoryName || p.category || "General",
+          image: p.imageUrls?.[0] || p.imageUrl || p.image || "",
+          vendorId: vendorId,
+          approved: p.status === "APPROVED" || p.approved === true
+        }));
+        setProducts(liveMapped);
+      }
+    } catch {
+      // Keep local
+    }
   }
 
   // Initial load and refresh when vendor changes
@@ -142,6 +168,20 @@ export default function ManageProducts() {
     return matchesSearch && matchesCategory;
   });
 
+  const pageCount = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const visibleProducts = filteredProducts.slice(
+    currentPage * PAGE_SIZE,
+    (currentPage + 1) * PAGE_SIZE
+  );
+
+  useEffect(() => {
+    setCurrentPage(0);
+  }, [search, category]);
+
+  useEffect(() => {
+    if (currentPage >= pageCount) setCurrentPage(pageCount - 1);
+  }, [currentPage, pageCount]);
+
   // Summary
   const totalProducts = products.length;
 
@@ -192,7 +232,7 @@ export default function ManageProducts() {
   }
 
   // Save product changes
-  function handleUpdate(id) {
+  async function handleUpdate(id) {
     if (
       !editForm.name.trim() ||
       editForm.price === "" ||
@@ -230,6 +270,18 @@ export default function ManageProducts() {
       JSON.stringify(updatedProducts)
     );
 
+    if (typeof id === "number" || /^\d+$/.test(id)) {
+      try {
+        await updateBackendProduct(id, {
+          title: editForm.name.trim(),
+          price: Number(editForm.price),
+          stockQuantity: Number(editForm.stock)
+        });
+      } catch (err) {
+        console.warn("Backend product update notice:", err.message);
+      }
+    }
+
     cancelEdit();
     loadProducts();
 
@@ -239,12 +291,20 @@ export default function ManageProducts() {
   }
 
   // Delete product
-  function handleDelete(id) {
+  async function handleDelete(id) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this product?"
     );
 
     if (!confirmed) return;
+
+    if (typeof id === "number" || /^\d+$/.test(id)) {
+      try {
+        await deleteBackendProduct(id);
+      } catch (err) {
+        console.warn("Backend product delete notice:", err.message);
+      }
+    }
 
     const savedProducts = readProducts();
 
@@ -436,7 +496,7 @@ export default function ManageProducts() {
 
               <tbody>
 
-                {filteredProducts.map(product => (
+                {visibleProducts.map(product => (
 
                   <tr key={product.id}>
 
@@ -607,6 +667,17 @@ export default function ManageProducts() {
 
           </div>
 
+        )}
+        {pageCount > 1 && (
+          <nav className="catalog-pagination" aria-label="Product pages">
+            <button type="button" onClick={() => setCurrentPage((page) => page - 1)} disabled={currentPage === 0}>
+              Previous
+            </button>
+            <span>Page {currentPage + 1} of {pageCount}</span>
+            <button type="button" onClick={() => setCurrentPage((page) => page + 1)} disabled={currentPage + 1 >= pageCount}>
+              Next
+            </button>
+          </nav>
         )}
 
       </div>

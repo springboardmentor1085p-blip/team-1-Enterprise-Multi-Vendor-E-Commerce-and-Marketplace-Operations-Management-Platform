@@ -233,6 +233,10 @@ public class VendorService {
         Set<Long> uniqueOrders = new HashSet<>();
 
         for (OrderItem oi : items) {
+            if (oi.getOrder() != null && (oi.getOrder().getStatus() == com.karthi.ecommerce.Enum.OrderStatus.CANCELLED
+                    || oi.getOrder().getStatus() == com.karthi.ecommerce.Enum.OrderStatus.REFUNDED)) {
+                continue;
+            }
             grossRevenue = grossRevenue.add(oi.getLineTotal());
             totalUnitsSold += oi.getQuantity();
             if (oi.getOrder() != null) {
@@ -268,6 +272,10 @@ public class VendorService {
         // Group by product name / variant product
         Map<String, VendorTopProductDto> productMap = new HashMap<>();
         for (OrderItem oi : items) {
+            if (oi.getOrder() != null && (oi.getOrder().getStatus() == com.karthi.ecommerce.Enum.OrderStatus.CANCELLED
+                    || oi.getOrder().getStatus() == com.karthi.ecommerce.Enum.OrderStatus.REFUNDED)) {
+                continue;
+            }
             String name = (oi.getProductNameSnapshot() != null && !oi.getProductNameSnapshot().isBlank())
                     ? oi.getProductNameSnapshot()
                     : "Unknown Product";
@@ -378,6 +386,37 @@ public class VendorService {
                 user.getEmail(),
                 user.getFullName(),
                 user.getPhone(),
+                vendor.getCreatedAt()
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<VendorResponseDto> getPublicApprovedVendors() {
+        return vendorRepository.findByStatus(VendorStatus.APPROVED).stream()
+                .map(this::toPublicDto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public VendorResponseDto getApprovedVendorById(Long vendorId) {
+        Vendor vendor = vendorRepository.findById(vendorId)
+                .orElseThrow(() -> new IllegalArgumentException("Vendor not found: " + vendorId));
+        if (vendor.getStatus() != VendorStatus.APPROVED) {
+            throw new IllegalArgumentException("Vendor not found: " + vendorId);
+        }
+        return toPublicDto(vendor);
+    }
+
+    private VendorResponseDto toPublicDto(Vendor vendor) {
+        return new VendorResponseDto(
+                vendor.getVendorId(),
+                vendor.getBusinessName(),
+                vendor.getStatus() != null ? vendor.getStatus().name() : null,
+                null,
+                null,
+                null,
+                null,
+                null,
                 vendor.getCreatedAt()
         );
     }

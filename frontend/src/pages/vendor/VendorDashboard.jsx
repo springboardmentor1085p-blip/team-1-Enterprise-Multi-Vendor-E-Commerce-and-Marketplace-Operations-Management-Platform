@@ -20,6 +20,10 @@ import {
   getVendorOrders,
   getVendorProfile
 } from "../../utils/vendorStorage";
+import {
+  getVendorProducts as fetchBackendProducts,
+  getVendorOrders as fetchBackendOrders
+} from "../../api/client";
 
 import "./styles/Vendor.css";
 
@@ -31,6 +35,7 @@ export default function VendorDashboard() {
   const [storeName, setStoreName] = useState("Your Store");
 
   useEffect(() => {
+    let mounted = true;
     const vendorId = getVendorId(user, profile);
 
     const vendorProducts = getVendorProducts(vendorId);
@@ -43,10 +48,63 @@ export default function VendorDashboard() {
     setStoreName(
       vendorProfile.storeName ||
       profile?.storeName ||
+      profile?.businessName ||
       profile?.name ||
       user?.displayName ||
       "Your Store"
     );
+
+    async function hydrate() {
+      try {
+        const [pRes, oRes] = await Promise.allSettled([
+          fetchBackendProducts(),
+          fetchBackendOrders(),
+        ]);
+        if (!mounted) return;
+
+        if (pRes.status === "fulfilled" && Array.isArray(pRes.value)) {
+          const mapped = pRes.value.map(p => ({
+            id: p.productId || p.id,
+            name: p.name || p.title,
+            price: Number(p.variants?.[0]?.price ?? p.price ?? 0),
+            stock: Array.isArray(p.variants) && p.variants.length > 0
+              ? p.variants.reduce((sum, v) => sum + Number(v.availableStock ?? v.stockQuantity ?? 0), 0)
+              : Number(p.stockQuantity ?? p.stock ?? 0),
+            approved: p.status === "APPROVED" || p.approved === true,
+            status: p.status,
+            category: p.categoryName || p.category,
+            image: p.imageUrls?.[0] || p.imageUrl || p.image
+          }));
+          setProducts(mapped);
+        }
+
+        if (oRes.status === "fulfilled" && Array.isArray(oRes.value)) {
+          const mapped = oRes.value.map(o => ({
+            id: o.orderItemId || o.id,
+            orderId: o.orderId,
+            orderNumber: o.orderNumber,
+            customerName: o.customerName || "Customer",
+            productName: o.productName,
+            quantity: o.quantity ?? 1,
+            totalAmount: Number(o.lineTotal ?? o.unitPrice ?? 0),
+            price: Number(o.lineTotal ?? o.unitPrice ?? 0),
+            status: String(o.orderStatus || "PENDING").replaceAll("_", " "),
+            createdAt: o.placedAt ? Date.parse(o.placedAt) : 0
+          }));
+          setOrders(mapped);
+        }
+      } catch (err) {
+        console.warn("Could not hydrate vendor dashboard:", err);
+      }
+    }
+
+    hydrate();
+    window.addEventListener("focus", hydrate);
+
+    return () => {
+      mounted = false;
+      window.removeEventListener("focus", hydrate);
+    };
   }, [user, profile]);
 
   const pendingOrders = orders.filter(
@@ -54,7 +112,7 @@ export default function VendorDashboard() {
   );
 
   const revenue = orders
-    .filter(order => order.status?.toLowerCase() !== "cancelled")
+    .filter(order => !["cancelled", "refunded"].includes((order.status || "").toLowerCase()))
     .reduce(
       (total, order) =>
         total + Number(order.totalAmount || order.price || 0),

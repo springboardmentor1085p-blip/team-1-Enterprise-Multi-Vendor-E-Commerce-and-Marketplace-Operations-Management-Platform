@@ -6,8 +6,9 @@ import {
 
 import { useAuth } from "../../context/AuthContext";
 import {
-  getVendorId, getVendorOrders, updateOrderStatus
+  getVendorId, getVendorOrders
 } from "../../utils/vendorStorage";
+import { getVendorOrders as fetchBackendOrders } from "../../api/client";
 
 import "./styles/Vendor.css";
 
@@ -18,18 +19,34 @@ export default function VendorOrders() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
 
-  function loadOrders() {
-    setOrders(getVendorOrders(getVendorId(user, profile)));
+  async function loadOrders() {
+    const local = getVendorOrders(getVendorId(user, profile));
+    setOrders(local);
+
+    try {
+      const live = await fetchBackendOrders();
+      if (Array.isArray(live)) {
+        const mapped = live.map(o => ({
+          id: o.orderItemId || o.id,
+          orderId: o.orderId,
+          orderNumber: o.orderNumber,
+          customerName: o.customerName || "Customer",
+          productName: o.productName,
+          quantity: o.quantity ?? 1,
+          totalAmount: Number(o.lineTotal ?? o.unitPrice ?? 0),
+          status: String(o.orderStatus || "PENDING").replaceAll("_", " "),
+          createdAt: o.placedAt ? Date.parse(o.placedAt) : 0
+        }));
+        setOrders(mapped);
+      }
+    } catch {
+      // Keep local
+    }
   }
 
   useEffect(() => {
     loadOrders();
   }, [user, profile]);
-
-  function changeStatus(id, status) {
-    updateOrderStatus(id, status);
-    loadOrders();
-  }
 
   const filtered = orders.filter(order => {
     const matchesSearch =
@@ -121,7 +138,7 @@ export default function VendorOrders() {
                   <th>Quantity</th>
                   <th>Amount</th>
                   <th>Order Status</th>
-                  <th>Update Status</th>
+                  <th>Fulfillment</th>
                 </tr>
               </thead>
 
@@ -132,23 +149,13 @@ export default function VendorOrders() {
                     <td>{order.customerName || "Customer"}</td>
                     <td>{order.productName || "Product"}</td>
                     <td>{order.quantity || 1}</td>
-                    <td>₹{Number(order.totalAmount || 0).toLocaleString("en-IN")}</td>
+                    <td>₹{Number(order.totalAmount ?? order.price ?? 0).toLocaleString("en-IN")}</td>
                     <td>
                       <span className={`vendor-status ${(order.status || "pending").toLowerCase()}`}>
                         {order.status || "Pending"}
                       </span>
                     </td>
-                    <td>
-                      <select
-                        className="vendor-status-select"
-                        value={order.status || "Pending"}
-                        onChange={e => changeStatus(order.id, e.target.value)}
-                      >
-                        {statuses.map(status => (
-                          <option key={status} value={status}>{status}</option>
-                        ))}
-                      </select>
-                    </td>
+                    <td>Managed by marketplace admin</td>
                   </tr>
                 ))}
               </tbody>
@@ -160,3 +167,4 @@ export default function VendorOrders() {
     </div>
   );
 }
+

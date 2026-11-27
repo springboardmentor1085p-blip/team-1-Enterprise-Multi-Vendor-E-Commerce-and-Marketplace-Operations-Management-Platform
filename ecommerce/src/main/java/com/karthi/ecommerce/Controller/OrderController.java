@@ -55,6 +55,12 @@ public class OrderController {
         return ResponseEntity.ok(orderService.getUserOrders(user.getUserId()));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/admin")
+    public ResponseEntity<List<OrderResponseDto>> getAllOrdersForAdmin() {
+        return ResponseEntity.ok(orderService.getAllOrders());
+    }
+
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/{id}")
     public ResponseEntity<OrderResponseDto> getOrderById(
@@ -83,7 +89,9 @@ public class OrderController {
         return ResponseEntity.ok(orderService.cancelOrder(id, user.getUserId(), isAdmin, request.getReason()));
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN', 'VENDOR', 'WAREHOUSE_STAFF')")
+    // An order can contain items from multiple vendors. Until fulfillment is
+    // tracked per order item, only an administrator may change its status.
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}/status")
     public ResponseEntity<OrderResponseDto> updateStatus(
             @AuthenticationPrincipal UserDetails userDetails,

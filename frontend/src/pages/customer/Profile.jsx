@@ -1,22 +1,50 @@
-
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { profileApi } from "../../api/api";
+import { useAuth } from "../../context/AuthContext";
+
 function Profile() {
   const [isEditing, setIsEditing] = useState(false);
-const navigate = useNavigate();
-const [message, setMessage] = useState("");
+  const navigate = useNavigate();
+  const { profile: authProfile, updateProfile: updateAuthProfile } = useAuth();
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
   const [profile, setProfile] = useState(() => {
-    const savedUser = JSON.parse(localStorage.getItem("user") || "{}");
+    const savedProfile = JSON.parse(localStorage.getItem("customerProfile") || "{}");
+    const savedUser = JSON.parse(localStorage.getItem("userProfile") || localStorage.getItem("user") || "{}");
 
     return {
-      name: savedUser.name || "",
-      email: savedUser.email || "",
-      phone: savedUser.phone || "",
+      name: savedProfile.name || savedUser.name || authProfile?.name || "",
+      email: savedProfile.email || savedUser.email || authProfile?.email || "",
+      phone: savedProfile.phone || savedUser.phone || "",
     };
   });
 
-
   const [formData, setFormData] = useState(profile);
+
+  useEffect(() => {
+    if (!localStorage.getItem("token")) return;
+    let mounted = true;
+    profileApi.getProfile()
+      .then((data) => {
+        if (!mounted || !data) return;
+        const synced = {
+          name: data.fullName || profile.name || "",
+          email: data.email || profile.email || "",
+          phone: data.phone || profile.phone || "",
+        };
+        setProfile(synced);
+        setFormData(synced);
+        localStorage.setItem("customerProfile", JSON.stringify(synced));
+      })
+      .catch(() => {
+        // Keep local profile fallback
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const handleChange = (e) => {
     setFormData({
@@ -27,33 +55,45 @@ const [message, setMessage] = useState("");
 
   const handleEdit = () => {
     setFormData(profile);
+    setMessage("");
+    setError("");
     setIsEditing(true);
   };
 
-  
-const handleSave = () => {
-  const isFirstTime = !localStorage.getItem("customerProfile");
+  const handleSave = async () => {
+    setMessage("");
+    setError("");
+    try {
+      if (localStorage.getItem("token")) {
+        await profileApi.updateProfile({
+          fullName: formData.name.trim(),
+          phone: formData.phone.trim(),
+        });
+      }
 
-  setProfile(formData);
+      setProfile(formData);
+      localStorage.setItem("customerProfile", JSON.stringify(formData));
+      localStorage.setItem("user", JSON.stringify(formData));
+      if (authProfile) {
+        updateAuthProfile({ ...authProfile, name: formData.name.trim() || authProfile.name });
+      }
 
-  localStorage.setItem(
-    "customerProfile",
-    JSON.stringify(formData)
-  );
+      setIsEditing(false);
+      setMessage("Profile updated successfully!");
 
-  setMessage(
-    isFirstTime
-      ? "Profile created successfully!"
-      : "Profile updated successfully!"
-  );
-
-  setTimeout(() => {
-    navigate("/");
-  }, 1500);
-};
+      setTimeout(() => {
+        navigate("/");
+      }, 1500);
+    } catch (err) {
+      console.error("Backend profile update failed:", err);
+      setError(err?.message || "Profile update failed. Please try again.");
+    }
+  };
 
   const handleCancel = () => {
     setFormData(profile);
+    setMessage("");
+    setError("");
     setIsEditing(false);
   };
 
@@ -72,11 +112,18 @@ const handleSave = () => {
           <p>Manage your personal information</p>
         </div>
 
-           {message && (
+        {message && (
           <div className="success-message">
             {message}
           </div>
-        )}                
+        )}
+
+        {error && (
+          <div className="error-message">
+            {error}
+          </div>
+        )}
+
         <div className="profile-details">
 
           <div className="profile-field">
@@ -103,6 +150,7 @@ const handleSave = () => {
                 value={formData.email}
                 onChange={handleChange}
                 placeholder="Enter your email"
+                disabled={Boolean(localStorage.getItem("token"))}
               />
             ) : (
               <p>{profile.email || "Not provided"}</p>
@@ -129,16 +177,25 @@ const handleSave = () => {
         <div className="profile-actions">
           {isEditing ? (
             <>
-              <button className="save-btn" onClick={handleSave}>
+              <button
+                className="save-btn"
+                onClick={handleSave}
+              >
                 Save Changes
               </button>
 
-              <button className="cancel-btn" onClick={handleCancel}>
+              <button
+                className="cancel-btn"
+                onClick={handleCancel}
+              >
                 Cancel
               </button>
             </>
           ) : (
-            <button className="edit-btn" onClick={handleEdit}>
+            <button
+              className="edit-btn"
+              onClick={handleEdit}
+            >
               Edit Profile
             </button>
           )}

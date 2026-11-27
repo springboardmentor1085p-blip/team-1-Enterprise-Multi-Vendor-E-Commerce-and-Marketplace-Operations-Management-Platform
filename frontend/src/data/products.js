@@ -1,4 +1,5 @@
-// Demo products. Replace this array with products fetched from your Spring Boot API later.
+// Reference catalog metadata for tags, sale prices, and ratings. Product records are imported
+// into the Spring Boot catalog with scripts/import-reference-catalog.mjs.
 export const products = [
   { id: "p1", name: "Reusable Bamboo Bottle", category: "Lifestyle", price: 499, oldPrice: 699, rating: 4.8, tag: "Best seller", image: "https://images.unsplash.com/photo-1602143407151-7111542de6e8?auto=format&fit=crop&w=900&q=80", description: "A durable reusable bottle designed to reduce single-use plastic." },
   { id: "p2", name: "Organic Cotton Tote", category: "Accessories", price: 299, oldPrice: 399, rating: 4.6, tag: "Eco choice", image: "https://images.unsplash.com/photo-1544816155-12df9643f363?auto=format&fit=crop&w=900&q=80", description: "A lightweight everyday tote made for reusable shopping." },

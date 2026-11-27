@@ -10,9 +10,9 @@ services:
     container_name: shopstack-postgres
     restart: always
     environment:
-      POSTGRES_DB: ${DB_NAME}
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASS}
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME in your environment}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER in your environment}
+      POSTGRES_PASSWORD: ${DB_PASS:?Set DB_PASS in your environment}
     ports:
       - "5432:5432"
     volumes:
@@ -26,26 +26,33 @@ services:
   # ============================================================================
   # ShopStack Spring Boot Backend Service
   # ============================================================================
-backend:
-  build:
-    context: ./ecommerce
-    dockerfile: Dockerfile
-  container_name: shopstack-backend
-  restart: on-failure
-  depends_on:
-    postgres:
-      condition: service_healthy
-  ports:
-    - "8080:8080"
-  environment:
-    SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME}
-    SPRING_DATASOURCE_USERNAME: ${DB_USER}
-    SPRING_DATASOURCE_PASSWORD: ${DB_PASS}
-    SPRING_JPA_HIBERNATE_DDL_AUTO: update
-    SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.PostgreSQLDialect
-    JWT_SECRET: ${JWT_SECRET}
-    JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS}
-    
+  backend:
+    build:
+      context: ./ecommerce
+      dockerfile: Dockerfile
+    container_name: shopstack-backend
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:?Set DB_NAME in your environment}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:?Set DB_USER in your environment}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASS:?Set DB_PASS in your environment}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.PostgreSQLDialect
+      JWT_SECRET: ${JWT_SECRET:?Set a unique JWT_SECRET in your environment}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Set FIREBASE_PROJECT_ID in your environment}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_VENDOR_1_EMAIL: ${SEED_VENDOR_1_EMAIL:-}
+      SEED_VENDOR_1_PASSWORD: ${SEED_VENDOR_1_PASSWORD:-}
+      SEED_VENDOR_2_EMAIL: ${SEED_VENDOR_2_EMAIL:-}
+      SEED_VENDOR_2_PASSWORD: ${SEED_VENDOR_2_PASSWORD:-}
+
 volumes:
   postgres_data:
     driver: local

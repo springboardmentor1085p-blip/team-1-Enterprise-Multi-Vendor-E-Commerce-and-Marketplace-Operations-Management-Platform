@@ -21,13 +21,13 @@ export function getVendorId(user, profile) {
 
 export function getVendorProducts(vendorId) {
   return readData(PRODUCT_KEY).filter(
-    item => !item.vendorId || item.vendorId === vendorId
+    item => item.vendorId && item.vendorId === vendorId
   );
 }
 
 export function getVendorOrders(vendorId) {
   return readData(ORDER_KEY).filter(
-    item => !item.vendorId || item.vendorId === vendorId
+    item => item.vendorId && item.vendorId === vendorId
   );
 }
 

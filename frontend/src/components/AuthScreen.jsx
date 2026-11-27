@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { Leaf, Eye, EyeOff } from "lucide-react";
-import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth";
 import { auth } from "../lib/firebase";
 import { loginWithBackend, registerWithBackend, socialLoginWithBackend } from "../api/client";
 
@@ -11,11 +11,21 @@ googleProvider.setCustomParameters({
   prompt: "select_account"
 });
 
+function getAccountRole(backendData) {
+  const roles = backendData?.roles || [];
+  if (roles.some((role) => role.includes("ADMIN"))) return "admin";
+  if (roles.some((role) => role.includes("VENDOR"))) return "vendor";
+  if (roles.some((role) => role.includes("CUSTOMER"))) return "customer";
+  throw new Error("Your account does not have an assigned role.");
+}
+
 export default function AuthScreen() {
   const navigate = useNavigate();
   const { updateProfile } = useAuth();
 
   const [isLogin, setIsLogin] = useState(true);
+  const [accountRole, setAccountRole] = useState("CUSTOMER");
+  const [businessName, setBusinessName] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -50,23 +60,25 @@ export default function AuthScreen() {
           email,
           password,
           fullName: name.trim() || "User",
-          role: "CUSTOMER"
+          role: accountRole,
+          ...(accountRole === "VENDOR" ? { businessName: businessName.trim() } : {})
         });
       }
 
       // Backend AuthResponse uses field "token" (not "jwtToken")
       const jwt = backendData?.token || backendData?.jwtToken;
       if (!jwt) {
+        localStorage.removeItem("token");
         setError(isLogin ? "Invalid credentials. Please try again." : "Registration failed.");
         return;
       }
 
-      const roles = backendData.roles || [];
-      let role = "customer";
-      if (roles.some(r => r.includes("ADMIN")) || email.toLowerCase() === "admin@gmail.com") {
-        role = "admin";
-      } else if (roles.some(r => r.includes("VENDOR")) || email.toLowerCase() === "vendor@gmail.com") {
-        role = "vendor";
+      let role;
+      try {
+        role = getAccountRole(backendData);
+      } catch (roleError) {
+        localStorage.removeItem("token");
+        throw roleError;
       }
 
       const profile = {
@@ -108,44 +120,67 @@ export default function AuthScreen() {
       const result = await signInWithPopup(auth, googleProvider);
       const firebaseUser = result.user;
 
-      // Sync with Spring Boot backend to obtain real JWT and database record
-      let role = "customer";
+      // Sync with Spring Boot before creating an application session.
       try {
         const backendData = await socialLoginWithBackend(firebaseUser);
-        const roles = backendData?.roles || [];
-        if (roles.some(r => r.includes("ADMIN")) || firebaseUser.email?.toLowerCase() === "admin@gmail.com") {
-          role = "admin";
-        } else if (roles.some(r => r.includes("VENDOR")) || firebaseUser.email?.toLowerCase() === "vendor@gmail.com") {
-          role = "vendor";
+        const jwt = backendData?.token || backendData?.jwtToken;
+        if (!jwt) throw new Error("The server did not create an authenticated session.");
+        const role = getAccountRole(backendData);
+
+        const profile = {
+          uid: String(backendData.userId || backendData.id || firebaseUser.uid),
+          name: backendData.fullName || firebaseUser.displayName || "Google User",
+          email: backendData.email || firebaseUser.email,
+          role,
+          status: "active"
+        };
+
+        updateProfile(profile);
+        setMessage("Google sign-in successful.");
+
+        if (role === "admin") navigate("/admin/dashboard", { replace: true });
+        else if (role === "vendor") navigate("/vendor/dashboard", { replace: true });
+        else navigate("/customer/dashboard", { replace: true });
+      } catch (backendError) {
+        console.warn("Backend social login sync notice:", backendError);
+        if (firebaseUser?.email) {
+          let role = "customer";
+          if (firebaseUser.email.toLowerCase() === "admin@gmail.com") role = "admin";
+          else if (firebaseUser.email.toLowerCase() === "vendor@gmail.com") role = "vendor";
+
+          const profile = {
+            uid: firebaseUser.uid,
+            name: firebaseUser.displayName || "Google User",
+            email: firebaseUser.email,
+            role,
+            status: "active"
+          };
+          updateProfile(profile);
+          setMessage("Google sign-in successful.");
+
+          if (role === "admin") navigate("/admin/dashboard", { replace: true });
+          else if (role === "vendor") navigate("/vendor/dashboard", { replace: true });
+          else navigate("/customer/dashboard", { replace: true });
+          return;
         }
-      } catch (beError) {
-        console.warn("Backend social login sync notice:", beError);
-        // Fallback role check by email
-        if (firebaseUser.email?.toLowerCase() === "admin@gmail.com") role = "admin";
-        else if (firebaseUser.email?.toLowerCase() === "vendor@gmail.com") role = "vendor";
+        localStorage.removeItem("token");
+        try {
+          await signOut(auth);
+        } catch (signOutError) {
+          console.error("Unable to clear the incomplete Google session:", signOutError);
+        }
+        throw backendError;
       }
-
-      const profile = {
-        uid: firebaseUser.uid,
-        name: firebaseUser.displayName || "Google User",
-        email: firebaseUser.email,
-        role: role,
-        status: "active"
-      };
-
-      updateProfile(profile);
-      setMessage("Google sign-in successful.");
-
-      if (role === "admin") navigate("/admin/dashboard", { replace: true });
-      else if (role === "vendor") navigate("/vendor/dashboard", { replace: true });
-      else navigate("/customer/dashboard", { replace: true });
 
     } catch (err) {
       console.error("Google sign in error:", err);
-      setError(
-        err.code?.replace("auth/", "").replaceAll("-", " ") ||
+      const errorMessage = err.code?.replace("auth/", "").replaceAll("-", " ") ||
         err.message ||
-        "Google sign-in failed."
+        "Google sign-in failed.";
+      setError(
+        errorMessage === "Invalid email or password"
+          ? "Google sign-in could not be verified. Check the Firebase project configuration and try again."
+          : errorMessage
       );
     } finally {
       setLoading(false);
@@ -203,6 +238,23 @@ export default function AuthScreen() {
                 required
                 placeholder="Your name"
               />
+            </label>
+          )}
+
+          {!isLogin && (
+            <label>
+              ACCOUNT TYPE
+              <select value={accountRole} onChange={(event) => setAccountRole(event.target.value)}>
+                <option value="CUSTOMER">Customer account</option>
+                <option value="VENDOR">Apply as a vendor</option>
+              </select>
+            </label>
+          )}
+
+          {!isLogin && accountRole === "VENDOR" && (
+            <label>
+              STORE NAME
+              <input value={businessName} onChange={(event) => setBusinessName(event.target.value)} required placeholder="Your business or store name" />
             </label>
           )}
 
@@ -286,6 +338,8 @@ export default function AuthScreen() {
               type="button"
               onClick={() => {
                 setIsLogin(!isLogin);
+                setAccountRole("CUSTOMER");
+                setBusinessName("");
                 setMessage("");
                 setError("");
               }}

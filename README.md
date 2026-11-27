@@ -103,15 +103,13 @@ docker compose up --build
 
 ---
 
-## 📋 Pre-Seeded Default Accounts
+## Bootstrap Accounts
 
-Upon first launch, `DataInitializer` seeds baseline accounts and catalog data:
+The application does not create accounts with default passwords or provide demo login sessions. To provision a single administrator and two approved vendor accounts, set `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` and both `SEED_VENDOR_1_EMAIL` / `SEED_VENDOR_1_PASSWORD` and `SEED_VENDOR_2_EMAIL` / `SEED_VENDOR_2_PASSWORD` in the deployment environment before startup. Use unique email addresses and unique passwords of at least 12 characters with uppercase, lowercase, a digit, and a symbol. Leave an email and its password blank together to skip that account; the admin pair is optional. Vendor sign-ups through the application require administrator approval.
 
-| Role | Email | Password | Pre-seeded Permissions |
-| :--- | :--- | :--- | :--- |
-| **Administrator** | `admin@shopstack.com` | `Admin@123` | Full access (`ROLE_ADMIN`) |
-| **Categories** | Electronics, Audio, Laptops, Fashion, Home | N/A | Seeded with parent-child tree |
-| **Brands** | Sony, Apple, Samsung, Nike, Logitech | N/A | Seeded certified brands |
+Matching legacy seeded demo accounts are disabled at startup. Never commit populated bootstrap values or put account passwords in frontend code or documentation.
+
+For an existing local database that already contains test accounts, `ACTIVATE_ADMIN_EMAIL` and comma-separated `ACTIVATE_VENDOR_EMAILS` keep those specific accounts enabled and vendors approved across restarts without changing their stored passwords. This only activates existing users with the expected roles; it does not create accounts.
 
 ---
 
@@ -119,10 +117,40 @@ Upon first launch, `DataInitializer` seeds baseline accounts and catalog data:
 
 ```text
 Results:
-Tests run: 32, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 50, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 * **`BrandControllerTest`:** 4/4 unit tests passed.
 * **`ProductServiceTest`:** 22/22 unit tests passed.
 * **`VendorServiceTest`:** 5/5 unit tests passed.
 * **`EcommerceApplicationTests`:** Context load passed.
+
+## End-to-End Marketplace Workflow
+
+Vendor registration is available from **Create account → Apply as a vendor**. The vendor application starts as pending; an admin approves it from **Admin → Vendors** before the vendor can submit products. Product submissions remain pending until approved in **Admin → Products**. Only approved products with available stock are shown in the customer catalogue and can be added to the backend cart.
+
+The following local development sample was exercised against the Spring Boot API with sandbox payment:
+
+| Step | Sample value | Result |
+| :--- | :--- | :--- |
+| Vendor application | A newly registered vendor account | Approved as **Workflow Sample Store** |
+| Product submission | **Workflow Sample Desk Lamp**, Electronics, ₹1,499, stock 25 | Admin approved; appeared in the customer catalogue |
+| Customer account | A newly registered customer account | Added one item to cart and placed an order |
+| Order | `ORD-B8699CC1` | Sandbox payment completed; admin order list showed the order |
+| Inventory | 25 units before purchase | 24 available after purchase |
+
+These sample accounts and records are stored in the local development database so the workflow can be reviewed in the UI. Restart the Spring Boot app after pulling changes so it loads the admin order list endpoint.
+
+## Importing the Reference Storefront Catalog
+
+The 52 reference products in `frontend/src/data/products.js` can be imported into the backend marketplace using `scripts/import-reference-catalog.mjs`. The script creates missing categories, splits products evenly between two approved vendors, gives each product 25 units of initial stock, approves them, and skips names already in the catalog. It reads credentials only from environment variables:
+
+```powershell
+$env:SHOPSTACK_ADMIN_EMAIL = "admin@example.com"
+$env:SHOPSTACK_ADMIN_PASSWORD = "<admin password>"
+$env:SHOPSTACK_VENDOR_ONE_EMAIL = "vendor-one@example.com"
+$env:SHOPSTACK_VENDOR_ONE_PASSWORD = "<vendor one password>"
+$env:SHOPSTACK_VENDOR_TWO_EMAIL = "vendor-two@example.com"
+$env:SHOPSTACK_VENDOR_TWO_PASSWORD = "<vendor two password>"
+node .\scripts\import-reference-catalog.mjs
+```
