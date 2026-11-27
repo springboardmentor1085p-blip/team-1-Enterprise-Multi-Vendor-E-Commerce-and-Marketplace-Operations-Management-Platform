@@ -1,10 +1,10 @@
 # ShopStack — Enterprise Multi-Vendor E-Commerce Platform
 
-[![Java](https://img.shields.io/badge/Java-21-orange.svg)](https://www.oracle.com/java/)
+[![Java](https://img.shields.io/badge/Java-17%2B-orange.svg)](https://www.oracle.com/java/)
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.x-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue.svg)](https://www.postgresql.org/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://www.docker.com/)
-[![Tests](https://img.shields.io/badge/Tests-28%2F28%20Passing-success.svg)](https://junit.org/junit5/)
+[![Tests](https://img.shields.io/badge/Tests-50%2F50%20Passing-success.svg)](https://junit.org/junit5/)
 [![License](https://img.shields.io/badge/License-Academic-lightgrey.svg)]()
 
 > **Enterprise Multi-Vendor E-Commerce and Marketplace Operations Management Platform** developed for the Infosys SpringBoard Internship Program (Team 1).
@@ -17,11 +17,11 @@ ShopStack is designed as a modular enterprise multi-vendor commerce platform wit
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│              Client Applications / Frontends            │
+│              Client Applications / Frontends           │
 │       React.js Customer Storefront & Vendor Portal     │
-│                Vite Customer Support Chatbot           │
+│                Admin Operations Dashboard              │
 └───────────────────────────┬────────────────────────────┘
-                            │ REST / JSON (JWT Auth)
+                            │ REST / JSON (JWT + Firebase Auth)
 ┌───────────────────────────▼────────────────────────────┐
 │              Spring Boot Application Server            │
 │  ┌───────────────────────┐  ┌────────────────────────┐ │
@@ -31,21 +31,22 @@ ShopStack is designed as a modular enterprise multi-vendor commerce platform wit
 │  │ Cart & Checkout (M4)  │  │ Orders & Payments (M5) │ │
 │  └───────────────────────┘  └────────────────────────┘ │
 │  ┌───────────────────────┐  ┌────────────────────────┐ │
-│  │ Inventory & Ship (M6) │  │ Analytics & DevOps (M9)│ │
+│  │ Inventory & Ship (M6) │  │ Pricing & Reviews (M7) │ │
 │  └───────────────────────┘  └────────────────────────┘ │
 └───────────────────────────┬────────────────────────────┘
-                            │ JPA / Hibernate 7
+                            │ JPA / Hibernate
 ┌───────────────────────────▼────────────────────────────┐
 │           PostgreSQL Relational Database (16)          │
 └────────────────────────────────────────────────────────┘
 ```
 
 ### Core Technologies
-* **Backend:** Java 21 LTS, Spring Boot 3, Spring WebMVC, Spring Data JPA, Spring Security, Hibernate ORM
-* **Security:** Stateless JWT Authentication (`jjwt 0.12.6`), Role-Based Access Control (`ROLE_ADMIN`, `ROLE_VENDOR`, `ROLE_CUSTOMER`), BCrypt hashing, IDOR tenant protection
+* **Backend:** Java 17+, Spring Boot 3, Spring WebMVC, Spring Data JPA, Spring Security, Hibernate ORM
+* **Security:** Stateless JWT Authentication (`jjwt 0.12.6`), Firebase ID Token Verification, Role-Based Access Control (`ROLE_ADMIN`, `ROLE_VENDOR`, `ROLE_CUSTOMER`), BCrypt hashing, IDOR tenant protection
+* **Frontend:** React.js (Vite), React Router, Context API
 * **Database:** PostgreSQL 16/18 with relational integrity constraints and dynamic JPA Criteria specifications
 * **Containerization:** Docker multi-stage builds & Docker Compose
-* **Testing:** JUnit 5, Mockito, Spring Boot Test, Postman (v2.1 automated collections)
+* **Testing:** JUnit 5, Mockito, Spring Boot Test, Postman
 
 ---
 
@@ -54,62 +55,90 @@ ShopStack is designed as a modular enterprise multi-vendor commerce platform wit
 | Member | Domain Ownership | Responsibilities & Status |
 | :---: | :--- | :--- |
 | **M1** | Architecture & Lead | Repository structure, CI/CD, standards coordination |
-| **M2** | Authentication & Users | User registration, JWT issuance, profile management |
+| **M2** | Authentication & Users | User registration, JWT issuance, OAuth2/Firebase login, profile management |
 | **M3** | **Product Catalog & Vendor Management** | **100% Complete** (CRUD, Variants, Categories, Brands, Commission Engine, Settlement Statements, Vendor Analytics, Rating Sorting, Dockerization) |
-| **M4** | Cart, Wishlist & Checkout | Cart CRUD, wishlist persistence, price/stock checkout validation |
-| **M5** | Orders, Payments & Refunds | Order lifecycle, payment verification, cancellations |
-| **M6** | Inventory & Warehouse | Stock reservations, reorder thresholds, shipment tracking |
-| **M7** | Pricing & Reviews | Discount calculations, coupon engine, product rating submissions |
+| **M4** | Cart, Wishlist & Checkout | Cart CRUD, address management, price/stock checkout validation |
+| **M5** | Orders, Payments & Refunds | Order lifecycle, Razorpay/sandbox payment verification, cancellations, returns & refunds |
+| **M6** | Inventory & Warehouse | Stock tracking, warehouse allocation, stock movements, low-stock alerts |
+| **M7** | Pricing & Reviews | Dynamic pricing & price history, coupon engine, product ratings & reviews |
 | **M8** | React Frontend | Storefront, Admin/Vendor dashboards, component hierarchy |
-| **M9** | Analytics & Notifications | Platform order reporting, CSV exports, email notifications |
+| **M9** | Analytics & Notifications | Platform order reporting, vendor analytics, operational dashboards |
+
+---
+
+## 🧩 Backend Architecture & Implemented Modules
+
+The Spring Boot backend (`ecommerce/src/main/java/com/karthi/ecommerce/`) follows a layered **Controller → Service → Repository → Model** architecture with centralized exception handling (`GlobalExceptionHandler`) and OpenAPI/Swagger documentation (`OpenApiConfig`):
+
+1. **Authentication & Security (`Auth/`, `Controller/UserController.java`)**
+   * `AuthController`, `AuthServiceImpl`, `JwtService`, `JwtAuthenticationFilter`, `SecurityConfig`
+   * `FirebaseIdentityVerifier` for Google/Firebase ID token verification
+   * `DataInitializer` for optional, environment-driven account bootstrapping (no hardcoded credentials)
+   * `UserController` & `UserService` for user profiles and admin user management
+2. **Product Catalog & Vendor Management (`Controller/ProductController.java`, `CategoryController.java`, `BrandController.java`, `VendorController.java`)**
+   * **Catalog:** Product CRUD, variants (`ProductVariant`), images (`ProductImage`), category hierarchy, brand management, approval workflow (`PENDING` → `APPROVED` / `REJECTED`), and rating-based sorting.
+   * **Vendors:** Vendor onboarding & approval (`VendorApproval`), commission configuration, settlement statements, top-product metrics, low-stock alerts, and vendor analytics (`VendorAnalyticsOverviewDto`).
+3. **Cart & Address Management (`Controller/CartController.java`, `AddressController.java`)**
+   * Persistent server-side cart (`Cart`, `CartItem`) with variant and stock validation, plus customer delivery address CRUD (`Address`).
+4. **Orders, Payments, Returns & Refunds (`Controller/OrderController.java`, `PaymentController.java`, `ReturnController.java`, `RefundController.java`)**
+   * Full order lifecycle (`PENDING`, `CONFIRMED`, `PROCESSING`, `SHIPPED`, `DELIVERED`, `RETURNED`, `REFUNDED`) with `OrderStatusHistory` audit trail.
+   * `PaymentService` & `RazorpayConfig` supporting sandbox and Razorpay payment verification, plus `ReturnService` and `RefundService`.
+5. **Inventory & Warehouse (`Controller/InventoryController.java`)**
+   * `Inventory`, `Warehouse`, and `StockMovement` tracking for stock updates, warehouse allocation, and movement history.
+6. **Pricing, Coupons & Reviews (`Controller/PricingController.java`, `CouponController.java`, `ReviewController.java`)**
+   * `PricingService` (`ProductPrice`, `PriceHistory`), `CouponService` (`Coupon`, `CouponUsage` validation and discount calculation), and `ReviewService` (`ProductReview` submissions and ratings).
 
 ---
 
 ## 🚀 Quick Start Guide
 
-### Option 1: Docker Compose (Zero-Setup Launch)
-To launch the complete platform including PostgreSQL and the Spring Boot backend:
+### 1. Environment Configuration
+Copy the example templates and populate your local values before starting (`.env` files are gitignored and must never be committed):
+
+```bash
+# Backend & Docker environment
+cp .env.example .env
+
+# Frontend Firebase configuration (for Google sign-in)
+cp frontend/.env.example frontend/.env
+```
+
+All required variables (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`, `DB_USER`, `DB_PASS`, `JWT_SECRET`, `FIREBASE_PROJECT_ID`) and optional seed/payment settings are documented inside `.env.example` and `frontend/.env.example`.
+
+---
+
+### Option 1: Docker Compose (Backend + PostgreSQL)
 
 ```bash
 # Clone the repository
-git clone https://github.com/springboardmentor1085p-blip/team-1-Enterprise-Multi-Vendor-E-Commerce-and-Marketplace-Operations-Management-Platform.git
-cd team-1-Enterprise-Multi-Vendor-E-Commerce-and-Marketplace-Operations-Management-Platform
+git clone https://github.com/Minakshi-waghmare/Infosys-SpringBoot.git
+cd Infosys-SpringBoot
 
-# Start containers
+# Ensure .env is configured from .env.example, then start containers
 docker compose up --build
 ```
 * **Backend URL:** `http://localhost:8080`
-* **PostgreSQL:** `localhost:5432` (DB: `Infosys-project`, User: `postgres`, Pass: `postgres`)
+* **PostgreSQL:** `localhost:5432` (configured via `.env`)
 
 ---
 
 ### Option 2: Local Native Execution
-**Prerequisites:** Java 21, Maven 3.9+, PostgreSQL 16+ running locally.
+**Prerequisites:** Java 17+, Maven 3.9+, Node.js 18+, PostgreSQL 16+ running locally.
 
-1. **Configure Environment Variables:**
-   Copy `.env.example` to `ecommerce/.env`:
-   ```bash
-   cp .env.example ecommerce/.env
-   ```
-2. **Run Tests:**
+1. **Run Backend Tests & Start Server:**
    ```bash
    cd ecommerce
-   mvn test
+   ./mvnw test
+   ./mvnw spring-boot:run
    ```
-3. **Start the Application:**
+2. **Start Frontend:**
    ```bash
-   mvn spring-boot:run
+   cd frontend
+   npm install
+   npm run dev
    ```
-
----
-
-## Bootstrap Accounts
-
-The application does not create accounts with default passwords or provide demo login sessions. To provision a single administrator and two approved vendor accounts, set `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` and both `SEED_VENDOR_1_EMAIL` / `SEED_VENDOR_1_PASSWORD` and `SEED_VENDOR_2_EMAIL` / `SEED_VENDOR_2_PASSWORD` in the deployment environment before startup. Use unique email addresses and unique passwords of at least 12 characters with uppercase, lowercase, a digit, and a symbol. Leave an email and its password blank together to skip that account; the admin pair is optional. Vendor sign-ups through the application require administrator approval.
-
-Matching legacy seeded demo accounts are disabled at startup. Never commit populated bootstrap values or put account passwords in frontend code or documentation.
-
-For an existing local database that already contains test accounts, `ACTIVATE_ADMIN_EMAIL` and comma-separated `ACTIVATE_VENDOR_EMAILS` keep those specific accounts enabled and vendors approved across restarts without changing their stored passwords. This only activates existing users with the expected roles; it does not create accounts.
+   * **Frontend URL:** `http://localhost:5173`
+   * **Backend URL:** `http://localhost:8080`
 
 ---
 
@@ -121,36 +150,18 @@ Tests run: 50, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 ```
 * **`BrandControllerTest`:** 4/4 unit tests passed.
+* **`CouponServiceTest`:** 5/5 unit tests passed.
+* **`OrderPaymentServiceTest`:** 13/13 unit tests passed.
 * **`ProductServiceTest`:** 22/22 unit tests passed.
 * **`VendorServiceTest`:** 5/5 unit tests passed.
-* **`EcommerceApplicationTests`:** Context load passed.
+* **`EcommerceApplicationTests`:** 1/1 context load passed.
+
+---
 
 ## End-to-End Marketplace Workflow
 
-Vendor registration is available from **Create account → Apply as a vendor**. The vendor application starts as pending; an admin approves it from **Admin → Vendors** before the vendor can submit products. Product submissions remain pending until approved in **Admin → Products**. Only approved products with available stock are shown in the customer catalogue and can be added to the backend cart.
-
-The following local development sample was exercised against the Spring Boot API with sandbox payment:
-
-| Step | Sample value | Result |
-| :--- | :--- | :--- |
-| Vendor application | A newly registered vendor account | Approved as **Workflow Sample Store** |
-| Product submission | **Workflow Sample Desk Lamp**, Electronics, ₹1,499, stock 25 | Admin approved; appeared in the customer catalogue |
-| Customer account | A newly registered customer account | Added one item to cart and placed an order |
-| Order | `ORD-B8699CC1` | Sandbox payment completed; admin order list showed the order |
-| Inventory | 25 units before purchase | 24 available after purchase |
-
-These sample accounts and records are stored in the local development database so the workflow can be reviewed in the UI. Restart the Spring Boot app after pulling changes so it loads the admin order list endpoint.
-
-## Importing the Reference Storefront Catalog
-
-The 52 reference products in `frontend/src/data/products.js` can be imported into the backend marketplace using `scripts/import-reference-catalog.mjs`. The script creates missing categories, splits products evenly between two approved vendors, gives each product 25 units of initial stock, approves them, and skips names already in the catalog. It reads credentials only from environment variables:
-
-```powershell
-$env:SHOPSTACK_ADMIN_EMAIL = "admin@example.com"
-$env:SHOPSTACK_ADMIN_PASSWORD = "<admin password>"
-$env:SHOPSTACK_VENDOR_ONE_EMAIL = "vendor-one@example.com"
-$env:SHOPSTACK_VENDOR_ONE_PASSWORD = "<vendor one password>"
-$env:SHOPSTACK_VENDOR_TWO_EMAIL = "vendor-two@example.com"
-$env:SHOPSTACK_VENDOR_TWO_PASSWORD = "<vendor two password>"
-node .\scripts\import-reference-catalog.mjs
-```
+1. **Vendor Onboarding:** Register via **Create account → Apply as a vendor**. The application starts as `PENDING` and is approved by an admin in **Admin → Vendors**.
+2. **Product Submission & Approval:** Approved vendors submit products from **Vendor → Products**. Submissions remain `PENDING` until approved in **Admin → Products**; only approved, in-stock products appear in the customer catalog.
+3. **Cart, Coupons & Checkout:** Customers add approved products to the backend cart, apply valid coupons, enter a delivery address, and complete checkout via the sandbox payment flow.
+4. **Live Dashboards:** Completed orders update **Customer → My Orders**, **Vendor → Orders / Analytics**, and **Admin → Dashboard / Orders**.
+5. **Reference Catalog Import (Optional):** The reference storefront catalog in `frontend/src/data/products.js` can be seeded via `scripts/import-reference-catalog.mjs` using environment credentials.
