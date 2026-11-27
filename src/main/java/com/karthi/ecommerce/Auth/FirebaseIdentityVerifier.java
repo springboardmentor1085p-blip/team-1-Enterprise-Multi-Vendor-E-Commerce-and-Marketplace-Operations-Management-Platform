@@ -31,8 +31,8 @@ public class FirebaseIdentityVerifier {
     private final String projectId;
     private final Map<String, CachedCertificate> certificates = new ConcurrentHashMap<>();
 
-    public FirebaseIdentityVerifier(@Value("${firebase.project-id:shopstack-dev-afb2f}") String projectId) {
-        this.projectId = (projectId == null || projectId.isBlank()) ? "shopstack-dev-afb2f" : projectId;
+    public FirebaseIdentityVerifier(@Value("${firebase.project-id:}") String projectId) {
+        this.projectId = projectId == null ? "" : projectId.trim();
     }
 
     public VerifiedIdentity verify(String token) {

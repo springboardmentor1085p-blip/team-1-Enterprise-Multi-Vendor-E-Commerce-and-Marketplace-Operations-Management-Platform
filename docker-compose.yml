@@ -10,15 +10,15 @@ services:
     container_name: shopstack-postgres
     restart: always
     environment:
-      POSTGRES_DB: ${DB_NAME:-Infosys-project}
-      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_DB: ${DB_NAME:?Set DB_NAME in your environment}
+      POSTGRES_USER: ${DB_USER:?Set DB_USER in your environment}
       POSTGRES_PASSWORD: ${DB_PASS:?Set DB_PASS in your environment}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-Infosys-project}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -38,14 +38,14 @@ services:
     ports:
       - "8080:8080"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-Infosys-project}
-      SPRING_DATASOURCE_USERNAME: ${DB_USER:-postgres}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:?Set DB_NAME in your environment}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:?Set DB_USER in your environment}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASS:?Set DB_PASS in your environment}
       SPRING_JPA_HIBERNATE_DDL_AUTO: update
       SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT: org.hibernate.dialect.PostgreSQLDialect
       JWT_SECRET: ${JWT_SECRET:?Set a unique JWT_SECRET in your environment}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-86400000}
-      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-shopstack-dev-afb2f}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Set FIREBASE_PROJECT_ID in your environment}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_VENDOR_1_EMAIL: ${SEED_VENDOR_1_EMAIL:-}
