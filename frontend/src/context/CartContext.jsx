@@ -4,9 +4,25 @@ import { cartApi } from "../api/api";
 import { auth } from "../lib/firebase";
 import { useAuth } from "./AuthContext";
 import { getProducts } from "../api/client";
+import { products as referenceProducts } from "../data/products";
 
 const CartContext = createContext(null);
 const STORAGE_KEY = "shopstack-cart";
+const referenceImageByName = new Map(
+  referenceProducts.map((product) => [product.name.trim().toLocaleLowerCase(), product.image])
+);
+
+function cartImage(item, currentItem) {
+  const name = (item.productName || item.name || currentItem?.name || "").trim().toLocaleLowerCase();
+  return item.imageUrl || item.image || currentItem?.image || referenceImageByName.get(name) || "https://placehold.co/400x300?text=Product";
+}
+
+function findLocalCartItem(items, product) {
+  const productId = String(product.productId ?? product.id ?? "");
+  const productName = (product.productName ?? product.name ?? "").trim().toLocaleLowerCase();
+  return items.find((entry) => String(entry.backendProductId ?? entry.id ?? "") === productId)
+    || items.find((entry) => (entry.name || "").trim().toLocaleLowerCase() === productName);
+}
 
 export function CartProvider({ children }) {
   const { user: profileUser } = useAuth();
@@ -58,18 +74,24 @@ export function CartProvider({ children }) {
       }
 
       const data = await cartApi.getCart();
-      // data is CartResponseDto; map items to our local shape
-      const mapped = (data?.items || []).map((item) => ({
-        id: item.productId,
-        variantId: item.variantId,
-        cartItemId: item.cartItemId,       // needed for PUT/DELETE
-        name: item.productName,
-        price: item.unitPrice,
-        image: item.imageUrl || "",
-        category: item.category || "",
-        quantity: item.quantity,
-      }));
-      setCart(mapped);
+      // data is CartResponseDto; map items to our local shape,
+      // preserving locally-stored images for items where backend returns no imageUrl
+      setCart((currentCart) => {
+        return (data?.items || []).map((item) => {
+          const currentItem = findLocalCartItem(currentCart, item);
+          return {
+            id: item.productId,
+            backendProductId: item.productId,
+            variantId: item.variantId,
+            cartItemId: item.cartItemId,
+            name: item.productName,
+            price: item.unitPrice,
+            image: cartImage(item, currentItem),
+            category: item.category || "",
+            quantity: item.quantity,
+          };
+        });
+      });
     } catch {
       setCartError("Your saved cart could not be loaded. Check your connection before checkout.");
     } finally {
@@ -106,7 +128,7 @@ export function CartProvider({ children }) {
           setCartError("This product is not available for checkout yet.");
           return false;
         }
-        cartProduct = { ...product, id: String(match.productId || match.id), variantId: variant.variantId, price: Number(variant.price ?? product.price ?? 0), stock: Number(variant.availableStock ?? 0), image: match.imageUrls?.[0] || product.image };
+        cartProduct = { ...product, id: String(match.productId || match.id), backendProductId: match.productId || match.id, variantId: variant.variantId, price: Number(variant.price ?? product.price ?? 0), stock: Number(variant.availableStock ?? 0), image: match.imageUrls?.[0] || product.image };
       } catch (err) {
         setCartError(err.message || "Could not find this product in the catalog.");
         return false;
@@ -128,17 +150,23 @@ export function CartProvider({ children }) {
           throw new Error("Could not resolve this product in the marketplace catalog.");
         }
         const data = await cartApi.addItem(Number(productId), quantity);
-        const mapped = (data?.items || []).map((item) => ({
-          id: item.productId,
-          variantId: item.variantId,
-          cartItemId: item.cartItemId,
-          name: item.productName,
-          price: item.unitPrice,
-          image: item.imageUrl || "",
-          category: item.category || "",
-          quantity: item.quantity,
-        }));
-        setCart(mapped);
+        // Use functional setCart so we read current cart (not stale closure)
+        setCart((currentCart) => {
+          return (data?.items || []).map((item) => {
+            const currentItem = findLocalCartItem([cartProduct, ...currentCart], item);
+            return {
+              id: item.productId,
+              backendProductId: item.productId,
+              variantId: item.variantId,
+              cartItemId: item.cartItemId,
+              name: item.productName,
+              price: item.unitPrice,
+              image: cartImage(item, currentItem),
+              category: item.category || "",
+              quantity: item.quantity,
+            };
+          });
+        });
         return true;
       } catch (err) {
         setCart((current) => {
