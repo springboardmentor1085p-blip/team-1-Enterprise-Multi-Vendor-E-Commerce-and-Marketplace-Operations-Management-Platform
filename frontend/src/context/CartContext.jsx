@@ -69,18 +69,7 @@ export function CartProvider({ children }) {
         category: item.category || "",
         quantity: item.quantity,
       }));
-      // Preserve any locally-known images for items where backend returned no imageUrl
-      setCart((currentCart) =>
-        mapped.map((backendItem) => {
-          const existing = currentCart.find(
-            (localItem) => String(localItem.id) === String(backendItem.id)
-          );
-          return {
-            ...backendItem,
-            image: backendItem.image || existing?.image || "",
-          };
-        })
-      );
+      setCart(mapped);
     } catch {
       setCartError("Your saved cart could not be loaded. Check your connection before checkout.");
     } finally {

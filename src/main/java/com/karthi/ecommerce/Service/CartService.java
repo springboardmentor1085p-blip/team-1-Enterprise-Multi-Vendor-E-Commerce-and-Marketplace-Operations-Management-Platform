@@ -206,12 +206,6 @@ public class CartService {
             Long varId = (ci.getVariant() != null) ? ci.getVariant().getVariantId() : null;
             String sku = (ci.getVariant() != null) ? ci.getVariant().getSku() : "";
             String varName = (ci.getVariant() != null) ? ci.getVariant().getVariantName() : "";
-            String imageUrl = (ci.getVariant() != null
-                    && ci.getVariant().getProduct() != null
-                    && ci.getVariant().getProduct().getImages() != null
-                    && !ci.getVariant().getProduct().getImages().isEmpty())
-                    ? ci.getVariant().getProduct().getImages().get(0).getImageUrl()
-                    : "";
 
             itemDtos.add(CartResponseDto.CartItemResponseDto.builder()
                     .cartItemId(ci.getCartItemId())
@@ -225,7 +219,6 @@ public class CartService {
                     .unitPrice(price)
                     .quantity(qty)
                     .itemTotal(itemTotal)
-                    .imageUrl(imageUrl)
                     .build());
         }
 
